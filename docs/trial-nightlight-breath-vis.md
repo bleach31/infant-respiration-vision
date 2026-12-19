@@ -1,24 +1,23 @@
 # Tapo C236 × nightlight / breath-vis 初回実機試験
 
 **目的:** 既存OSSを無改造で動かし、呼吸様運動の**観察・品質・不成立条件**を比較する。
-**現状:** C236のRTSP `stream2` 接続とffprobeメタデータ取得まで成功。**nightlight/breath-visの実機動作・呼吸様運動認識は未確認。**
+**現状:** C236のRTSP **`stream1` / `stream2` とも接続・メタデータ取得成功**。**nightlight/breath-visの実機動作・呼吸様運動認識は未確認。**
 
 ## 取得済み実機結果（2026-12-20 JST、OptiPlex 7010）
 
-ユーザー実行の `python3 scripts/probe_camera.py --stream stream2` の出力から確認。認証情報、LANアドレス、映像データは含めない。
+ユーザー実行の `python3 scripts/probe_camera.py --stream stream1/stream2` から確認。認証情報・LANアドレス・映像データは含めない。
 
-| 項目 | 実測 |
-|---|---|
-| カメラ | TP-Link Tapo C236 |
-| 接続方法 | RTSP / TCP、`stream2` |
-| 実行環境 | Ubuntu / OptiPlex 7010 |
-| 結果 | `ok: true` |
-| Video codec | H.264 |
-| 解像度 | **640×360** |
-| 公称ストリームFPS（ffprobe） | **30/1** |
-| Audio codec | **pcm_alaw**（音声トラックの存在を確認） |
+| 項目 | stream1 (メイン) | stream2 (サブ) |
+|---|---|---|
+| RTSP probe | **OK** | **OK** |
+| Video codec | H.264 | H.264 |
+| 解像度 | **2880×1620（3K）** | **640×360** |
+| FPS（ffprobe報告値） | 30/1 | 30/1 |
+| Audio codec | pcm_alaw | pcm_alaw |
 
-**注意:** 30fpsはffprobeに報告された値であり、持続的な実効fps、通信安定性、録画可否、夜間画質、解析精度は未測定。C236の `stream2` はnightlight上流の推奨例である720pよりも低解像度。nightlightのベッド存在・体動推定と、breath-visの微小運動可視化とで解像度要件が異なるため、**先に640×360で評価し、必要なら `stream1` と比較**する。PCM A-law音声の存在は泣き声検出の精度・互換性を保証しない。
+実測ピクセル数比は**20.25倍**（4,665,600対230,400）。サブストリームより高精細な胸腹部ROIを切り出せる一方、3Kの全フレームデコードはCPU/メモリ負荷が大きくなり得る。**30fpsは報告値であり、実効FPS、安定性、呼吸様運動の推定品質は未測定。** 音声トラックの存在は泣き声検出成功を保証しない。
+
+初期の比較方針：nightlightは軽量な`stream2`で始め、breath-visもまず同一ストリームで基準結果を得る。その後`stream1`に切り替えて可視化・推定品質と負荷の差を評価する。解析器は**同時起動せず順に**試す（RTSP接続数上限や相互干渉を評価後に判断）。
 
 **次のゲート:** `nightlight` でROIプレビューと空床基準の採取、`breath-vis` で合成デモとC236実映像を確認する。
 
