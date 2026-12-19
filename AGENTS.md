@@ -1,5 +1,7 @@
 # Agent instructions — Infant Respiration Vision
 
+**Entry point for the next VS Code Codex session: read [HANDOFF.md](HANDOFF.md) first.** It contains the verified C236 stream facts, exact PR/branch status and task plan. Do not ask the operator to copy/paste shell commands that you can execute yourself.
+
 ## Purpose
 
 This repository prototypes non-contact observation of infant **respiration-like surface motion** using a Tapo C236 camera. Posture and visibility are inputs to observation quality; history and notification are downstream. This is not a medical device, apnea alarm, or SIDS prevention system.
