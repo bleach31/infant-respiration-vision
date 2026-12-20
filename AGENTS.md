@@ -1,6 +1,17 @@
 # Agent instructions — Infant Respiration Vision
 
-**Entry point for the next VS Code Codex session: read [HANDOFF.md](HANDOFF.md) first.** It contains the verified C236 stream facts, exact PR/branch status and task plan. Do not ask the operator to copy/paste shell commands that you can execute yourself.
+**Entry point: read [docs/rtsp-oss-hub.md](docs/rtsp-oss-hub.md) for the current ChronoSnap/go2rtc workstream; [HANDOFF.md](HANDOFF.md) describes the preceding breathing-OSS trial and has stale branch status.** Do not ask the operator to copy/paste shell commands that you can execute yourself.
+
+## Current RTSP OSS hub workstream (2026-12-20)
+
+User wants this repository to serve as an **integration / evaluation hub for RTSP OSS**, not to reimplement camera ingestion, timelapse generation, dashboards, or video analysis. **First new consumer: ChronoSnap, via go2rtc.** Read [docs/rtsp-oss-hub.md](docs/rtsp-oss-hub.md). This work is on Draft PR #3 (`poc/rtsp-hub-go2rtc-chronosnap-20261220`). PR #1 and PR #2 have **already merged**; do not rely on older HANDOFF.md branch/PR status as current.
+
+- Start by inspecting the local worktree; preserve user changes. If the Docker Engine/Compose v2 tooling is already available, validate `infra/rtsp-hub/compose.yaml` and generated `data/rtsp-hub/go2rtc.yaml`; do not echo its secrets.
+- Run `python3 -m unittest discover -s tests -v`. Then assess permission and consent requirements before starting containers and before capturing/storing baby's images.
+- Enable only the go2rtc RTSP relay first; connect ChronoSnap using the internal `rtsp://go2rtc:8554/tapo_main` source. Check both `tapo_main` and `tapo_sub` against the already verified C236 direct feeds.
+- Docker is for this optional hub / ChronoSnap only. Keep nightlight/breath-vis compatible with their existing isolated host venv and uv workflows. Do not force all apps into one container.
+- The generated go2rtc config disables its HTTP API and WebRTC. Ports 8554/18088 are host-loopback only. Do not expose Web UIs or real infant video to the LAN/WAN, GitHub, or external services.
+- Report what was **actually run and verified**, and keep PR #3 Draft until real host evaluation and review. Do not merge without user authorization.
 
 ## Purpose
 
