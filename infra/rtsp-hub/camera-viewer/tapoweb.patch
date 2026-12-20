@@ -1,0 +1,256 @@
+diff --git a/app.py b/app.py
+--- a/app.py
++++ b/app.py
+@@ -8,7 +8,7 @@
+ import threading
+ import time
+ from functools import wraps
+-from urllib.parse import quote
++from viewer_rtsp import rtsp_url
+ 
+ from flask import Flask, Response, jsonify, request, send_file, send_from_directory
+ from werkzeug.exceptions import NotFound
+@@ -54,13 +54,6 @@
+     """Build a safe MP4 file name from a user-provided recording name."""
+     text = re.sub(r'[\\/:*?"<>|\r\n]+', "-", str(name or "")).strip(" .-")
+     return f"{text[:80]}.mp4" if text else fallback
+-
+-
+-def rtsp_url(host, port, user, password, stream):
+-    return (
+-        f"rtsp://{quote(user, safe='')}:{quote(password, safe='')}"
+-        f"@{host}:{port}/{stream}"
+-    )
+ 
+ 
+ def get_controller():
+diff --git a/camera.py b/camera.py
+--- a/camera.py
++++ b/camera.py
+@@ -1,4 +1,5 @@
+ import threading
++from datetime import timedelta
+ 
+ from onvif import ONVIFCamera
+ 
+@@ -33,7 +34,7 @@
+ 
+ 
+ class CameraController:
+-    MAX_HOLD_SECONDS = 10.0
++    MAX_HOLD_SECONDS = 2.5
+ 
+     def __init__(self, host, port, user, password):
+         self.host = host
+@@ -89,7 +90,7 @@
+             if zoom:
+                 velocity["Zoom"] = {"x": zoom * speed}
+             try:
+-                self._ptz.ContinuousMove({"ProfileToken": self._token, "Velocity": velocity})
++                self._ptz.ContinuousMove({"ProfileToken": self._token, "Velocity": velocity, "Timeout": timedelta(seconds=2)})
+             except Exception as exc:
+                 raise CameraError(friendly_error(exc)) from exc
+             self._cancel_timer()
+@@ -102,8 +103,8 @@
+             self._cancel_timer()
+             try:
+                 self._ptz.Stop({"ProfileToken": self._token, "PanTilt": True, "Zoom": True})
+-            except Exception:
+-                pass
++            except Exception as exc:
++                raise CameraError(friendly_error(exc)) from exc
+ 
+     def home(self, speed=0.6):
+         with self._lock:
+diff --git a/static/index.html b/static/index.html
+--- a/static/index.html
++++ b/static/index.html
+@@ -16,8 +16,9 @@
+       </div>
+     </div>
+     <div class="top-actions">
++      <select id="viewer-quality" aria-label="Stream quality"><option value="stream1">Main · 3K</option><option value="stream2">Sub · 360p</option></select>
+       <span class="pill" id="stream-pill"><span class="dot"></span><span id="stream-text">offline</span></span>
+-      <button class="ghost" id="sound-btn" type="button">Sound off</button>
++      <button class="ghost" id="sound-btn" type="button" disabled>Audio unavailable</button>
+       <button class="ghost" id="call-btn" type="button" disabled>Call</button>
+       <button class="ghost" id="snapshot-btn" type="button">Snapshot</button>
+       <button class="ghost" id="fullscreen-btn" type="button">Fullscreen</button>
+@@ -40,7 +41,7 @@
+             <div class="spinner"></div>
+             <span id="video-status">Connecting to stream...</span>
+           </div>
+-          <div class="video-hint">Hold a control to move · arrows to pan/tilt · Space to talk</div>
++          <div class="video-hint">Hold a direction to move · release to stop</div>
+           <div class="rec-badge" id="rec-badge" hidden>
+             <span class="rec-dot" aria-hidden="true"></span>
+             <span id="rec-badge-label">REC</span>
+@@ -313,8 +314,8 @@
+ 
+       <label>Stream
+         <select name="stream">
+-          <option value="stream1">stream1 · HD</option>
+-          <option value="stream2">stream2 · SD</option>
++          <option value="stream1">Main · 3K</option>
++          <option value="stream2">Sub · 360p</option>
+         </select>
+       </label>
+ 
+diff --git a/static/app.js b/static/app.js
+--- a/static/app.js
++++ b/static/app.js
+@@ -135,7 +135,25 @@
+   overlay.classList.toggle("error", kind === "error");
+ }
+ 
++document.addEventListener("DOMContentLoaded", () => {
++  const quality = $("#viewer-quality");
++  quality.addEventListener("change", async () => {
++    quality.disabled = true;
++    try {
++      const status = await api("/api/stream", { method: "POST", body: { stream: quality.value } });
++      applyStatus(status);
++      startVideo();
++    } catch (error) {
++      quality.value = state.status?.stream || "stream1";
++      showError(error);
++    } finally {
++      quality.disabled = false;
++    }
++  });
++});
++
+ function applyStatus(status) {
++  if (status.stream) $("#viewer-quality").value = status.stream;
+   state.status = status;
+   const pill = $("#stream-pill");
+   const pillText = $("#stream-text");
+@@ -1770,15 +1788,42 @@
+   }
+ }
+ 
+-function queuePtz(path, body) {
++let ptzRenew = null;
++let ptzVelocity = null;
++let ptzRenewBusy = false;
++
++function enqueuePtz(path, body) {
+   const run = () => api(path, { method: "POST", body });
+   const next = ptzQueue.then(run, run);
+   ptzQueue = next.catch(() => {});
+   return next;
+ }
+ 
++function queuePtz(path, body) {
++  clearInterval(ptzRenew);
++  ptzRenew = null;
++  ptzVelocity = null;
++  if (path === "/api/ptz/move") {
++    ptzVelocity = body;
++    ptzRenew = setInterval(async () => {
++      if (!ptzVelocity || ptzRenewBusy) return;
++      ptzRenewBusy = true;
++      try {
++        await enqueuePtz("/api/ptz/move", ptzVelocity);
++      } catch (error) {
++        clearInterval(ptzRenew);
++        ptzVelocity = null;
++        showError(error);
++      } finally {
++        ptzRenewBusy = false;
++      }
++    }, 750);
++  }
++  return enqueuePtz(path, body);
++}
++
+ function sendStop() {
+-  queuePtz("/api/ptz/stop").catch(() => {});
++  queuePtz("/api/ptz/stop").catch(showError);
+ }
+ 
+ function stopAll() {
+diff --git a/static/style.css b/static/style.css
+--- a/static/style.css
++++ b/static/style.css
+@@ -1103,6 +1103,10 @@
+ }
+ 
+ @media (max-width: 620px) {
++  .controls {
++    grid-template-columns: minmax(0, 1fr);
++  }
++  .zoom { padding: 8px; }
+   .topbar {
+     padding: 10px 14px;
+   }
+@@ -1143,3 +1147,7 @@
+     flex: 1;
+   }
+ }
++
++/* Camera Viewer uses locally configured credentials and live controls. */
++#call-btn, #sound-btn, #settings-btn, #tab-recordings { display: none !important; }
++#viewer-quality { max-width: 115px; padding: 8px; border-radius: 8px; }
+diff --git a/stream.py b/stream.py
+--- a/stream.py
++++ b/stream.py
+@@ -90,10 +90,7 @@
+             self._url,
+             "-c:v",
+             "copy",
+-            "-c:a",
+-            "aac",
+-            "-b:a",
+-            "64k",
++            "-an",
+             "-f",
+             "hls",
+             "-hls_time",
+diff --git a/tapo_api.py b/tapo_api.py
+--- a/tapo_api.py
++++ b/tapo_api.py
+@@ -69,6 +69,7 @@
+         self._client = None
+         self._suspended_until = 0.0
+         self._spotlight_mode = None
++        self._login_failed = False
+ 
+     def _client_or_raise(self):
+         if Tapo is None:
+@@ -80,6 +81,8 @@
+             raise TapoError(
+                 f"Tapo login is temporarily locked by the camera. Try again in about {minutes} minutes."
+             )
++        if self._login_failed:
++            raise TapoError("Tapo login failed. Check local credentials before restarting the viewer.")
+         if self._client is None:
+             try:
+                 self._client = Tapo(
+@@ -88,12 +91,13 @@
+                     self.cloud_password,
+                     cloudPassword=self.cloud_password,
+                     printWarnInformation=False,
++                    retryStok=False,
+                 )
+             except Exception as exc:
+                 text = str(exc)
+                 if "temporary suspension" in text.lower():
+                     self._suspended_until = time.monotonic() + _suspension_seconds(text)
+-                print(f"Tapo login failed: {exc}", flush=True)
++                self._login_failed = True
+                 raise TapoError(friendly_tapo_error(exc)) from exc
+         return self._client
+ 
+@@ -106,7 +110,10 @@
+                 text = str(exc)
+                 if "temporary suspension" in text.lower():
+                     self._suspended_until = time.monotonic() + _suspension_seconds(text)
+-                self._client = None
++                message = str(exc).lower()
++                if any(word in message for word in ("authentication", "unauthorized", "authority", "login failed", "suspension")):
++                    self._client = None
++                    self._login_failed = True
+                 raise TapoError(friendly_tapo_error(exc)) from exc
+ 
+     def _spotlight_state(self, client):

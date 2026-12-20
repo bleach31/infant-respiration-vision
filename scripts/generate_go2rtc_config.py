@@ -8,6 +8,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import stat
 import sys
 
 from camera_common import CameraConfigError, camera_rtsp_url, read_env
@@ -40,6 +41,10 @@ def initialize_dirs(root: Path) -> None:
         root / "chronosnap" / "state",
     ):
         path.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if path.is_symlink() or not path.is_dir():
+            raise OSError("RTSP hub data path must be a real directory")
+        if os.name == "posix" and stat.S_IMODE(path.stat().st_mode) & 0o077:
+            raise PermissionError("RTSP hub data directory must not be accessible to group or others")
 
 
 def write_config(path: Path, content: str) -> None:

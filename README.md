@@ -12,23 +12,27 @@ Tapo C236 ── RTSP (stream1:3K / stream2:360p)
      └── go2rtc（既存のRTSP再配信OSS）
              ├── tapo_main  → ChronoSnap（タイムラプス、初回実験）
              ├── tapo_sub   → nightlight（存在・体動・呼吸様運動）
-             ├── tapo_main  → breath-vis（微小運動可視化）
+             ├── tapo_main ─┐
+             │   tapo_sub  ─┴→ breath-vis（UIでMain/Sub切替）
              └── ...        → Motion / その他のOSS（将来）
 ```
 
-**このリポジトリは独自のRTSPサーバー、タイムラプスエンジン、呼吸検出エンジンを開発しない。** 各OSSのWeb UIは再実装しないが、稼働サービスへのリンクと状態を集約する薄いポータルは許可する。 既存OSSの設定・起動構成・比較結果・連携に必要な最小限の接着コードのみ管理する。詳細は [RTSP OSSハブ設計・試験手順](docs/rtsp-oss-hub.md) と [設計原則](docs/design-principles.md) を参照。
+**このリポジトリは独自のRTSPサーバー、タイムラプスエンジン、呼吸検出エンジンを開発しない。** 各OSSのWeb UIは再実装しないが、稼働サービスへのリンクと状態を集約する薄いポータルは許可する。既存OSSの設定・起動構成・比較結果・連携に必要な最小限の接着コードのみ管理する。詳細は [RTSP OSSハブ設計・試験手順](docs/rtsp-oss-hub.md) と [設計原則](docs/design-principles.md) を参照。
 
 ## OSS構成
 
 | 役割 | 採用候補 | 実行環境 | 状態 |
 |---|---|---|---|
-| カメラ入力・RTSPファンアウト | [go2rtc](https://github.com/AlexxIT/go2rtc) | Docker | **構成追加済み／実機中継未確認** |
-| タイムラプス | [ChronoSnap](https://github.com/kernelkaribou/chronosnap) | Docker（opt-in profile） | **構成追加済み／撮影・動画生成未確認** |
-| 体動・存在・呼吸様運動の推定 | [nightlight](https://github.com/adnanakil/nightlight) | 独立venv | 実機評価中／ハブ経由は未確認 |
-| 微小運動の可視化 | [breath-vis](https://github.com/chrisirhc/breath-vis) | uv + 独立venv | 実機評価中／ハブ経由は未確認 |
+| カメラ入力・RTSPファンアウト | [go2rtc](https://github.com/AlexxIT/go2rtc) | Docker | **実機中継確認済み（短時間）／長時間安定性は未確認** |
+| タイムラプス | [ChronoSnap](https://github.com/kernelkaribou/chronosnap) | Docker（opt-in profile） | **UI・RTSP入力確認済み／プレビュー・撮影・動画生成は未確認** |
+| OSS画面へのリンク・サービス制御 | LANポータル | BusyBox（Docker）+ 専用venvのcontroller | **HTTP port 80でLANアクセス確認済み／ChronoSnap・nightlight・breath-vis・Camera Viewerの起動/停止に対応** |
+| 体動・存在・呼吸様運動の推定 | [nightlight](https://github.com/adnanakil/nightlight) | 独立venv | ポータルから起動/停止可能／検出評価・ハブ経由は未確認 |
+| 微小運動の可視化 | [breath-vis](https://github.com/chrisirhc/breath-vis) | uv + 独立venv | ポータルから起動・停止可能。UIでgo2rtc Main (3K)/Sub (360p)を選択。検出品質は未確認 |
 | 動体検知等（将来候補） | [Motion](https://github.com/Motion-Project/motion) | 未決定 | 未導入 |
 
 OSSのソースは基本的にforkせず、上流のバージョン/ライセンスと実機評価結果を記録する。機能が足りない場合も、まず既存の設定・連携機能で解決する。
+
+Camera Viewer の導入・認証・検証結果は [Camera Viewer](docs/camera-viewer.md) を参照。
 
 ## 確認済みのカメラ入力
 
@@ -41,7 +45,7 @@ OSSのソースは基本的にforkせず、上流のバージョン/ライセン
 | 音声 | pcm_alaw | pcm_alaw |
 | カメラへの直接RTSP接続 | **成功** | **成功** |
 
-これらは接続・メタデータの検証結果であり、**go2rtc経由の再配信、長時間の実効FPS、呼吸様運動推定、タイムラプス生成は未検証**。実機検証の進捗は [検証台帳](docs/validation.md) を正本として更新する。
+直接接続で確認した値は接続・メタデータの検証結果であり、持続的な実効FPSを示すものではありません。go2rtc経由でも両ストリームのH.264映像と解像度を短時間確認しましたが、取得サンプルは約15fps相当でした。長時間のFPS・安定性、呼吸様運動推定、ChronoSnapのプレビュー・撮影・動画生成は未検証です。詳しくは [検証台帳](docs/validation.md) を参照してください。
 
 ## 共通のRTSP入力契約（ハブ稼働後）
 
@@ -55,6 +59,9 @@ C236実機へのIP/ログイン情報はgo2rtcの**無追跡・ローカル設�
 ## リポジトリ内の配置と作業方法
 
 - `infra/rtsp-hub/compose.yaml` — opt-inのgo2rtc＋ChronoSnap構成。Dockerの可用性確認と明示的な起動が必要。
+- `infra/rtsp-hub/compose.env.example` — LAN bind address設定の例。実際のIPはignored `data/rtsp-hub/compose.env`にだけ保存する。
+- `web/portal/index.html` — 稼働OSSへのリンク・状態と、ChronoSnap / nightlight / breath-visの起動・停止を表示するLANポータル。
+- `scripts/breath_vis_controller.py` — LAN bindの固定サービス操作API。ChronoSnapとCamera ViewerはComposeの固定profile/service、nightlightは専用venv、breath-visは固定entrypointだけを操作する。任意コマンド実行やコンテナへのDocker socket公開は行わず、controllerは手動起動でsystemd登録なし。
 - `scripts/generate_go2rtc_config.py` — 既存 `.env` から無追跡 `data/rtsp-hub/go2rtc.yaml` を生成。認証情報を標準出力に出さず、既存設定も上書きしない。
 - `docs/rtsp-oss-hub.md` — **最初に読む**ハブ設計・導入・検証手順。
 - `docs/trial-nightlight-breath-vis.md` — Python/uvによる2OSSの実機比較。
@@ -69,7 +76,8 @@ VS Code上のCodexが作業ツリーを確認し、依存環境の構築・コ�
 
 - このリポジトリは**公開**。カメラIP、認証情報、`.env`、`data/`、室内写真、乳児の画像・動画、個人の観測履歴をGitに含めない。
 - **家庭内LANへのWeb UI公開はユーザー承認済み。** ポータルは信頼済みLANのホストHTTPルート（ポート80）で開けるようにし、稼働中のChronoSnap等へのリンク・状態を表示する。公開インターフェースはローカル無追跡設定 `LAN_BIND_IP` で限定し、公開Gitに実IPを埋め込まない。**WAN公開・ルーターのポート開放は禁止**。RTSP/管理APIは必要最小限の公開にとどめる。
-- go2rtcとChronoSnapは**無承認の自動起動をしない**試験構成。実機へのデプロイ・映像保存は未実施。
+- OSS controller API (`8093`) は信頼済みLAN内の無認証操作。Origin検査は認証ではない。WAN公開しない。ChronoSnap停止は撮影スケジュールを止める。
+- go2rtc、ChronoSnap、ポータルは**無承認の自動起動をしない**試験構成。現在の実機接続検証では映像を取得しましたが、画像・動画は保存していません。
 - 保存期間、暗視品質、3K負荷、タイムラプスの出力、consumer同時接続、ディスク使用量、復旧性は今後の検証対象。
 
 詳細は [go2rtcを中核にしたRTSP OSS実験ハブ](docs/rtsp-oss-hub.md) を参照。

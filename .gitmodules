@@ -1,0 +1,3 @@
+[submodule "tapoweb"]
+	path = third_party/TapoWeb
+	url = https://github.com/DilshanHarshajith/TapoWeb.git

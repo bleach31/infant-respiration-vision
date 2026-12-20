@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>RTSP Lab — Camera Console</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1115;
+      --panel: rgba(18, 29, 34, .88);
+      --line: rgba(170, 205, 196, .14);
+      --text: #e8f0ec;
+      --muted: #91a59e;
+      --mint: #74e0bd;
+      --blue: #84b9ff;
+      --amber: #f3c477;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse at 82% 4%, rgba(52, 124, 112, .22), transparent 34rem),
+        radial-gradient(ellipse at 4% 42%, rgba(37, 82, 119, .18), transparent 32rem),
+        var(--bg);
+      font: 15px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    a { color: inherit; }
+
+    .shell {
+      width: min(1120px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 38px 0 32px;
+    }
+
+    .topbar, .brand, .top-note, .card-head, .endpoint, .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand { gap: 12px; justify-content: flex-start; }
+
+    .mark {
+      display: grid;
+      width: 38px;
+      aspect-ratio: 1;
+      place-items: center;
+      border: 1px solid rgba(116, 224, 189, .4);
+      border-radius: 12px;
+      color: var(--mint);
+      background: rgba(116, 224, 189, .08);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: -.04em;
+    }
+
+    .brand-name { font-size: 13px; font-weight: 750; letter-spacing: .12em; }
+    .brand-sub { color: var(--muted); font-size: 11px; letter-spacing: .08em; }
+
+    .local-pill, .state {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      background: rgba(255, 255, 255, .025);
+      font-size: 11px;
+      letter-spacing: .06em;
+    }
+
+    .local-pill { padding: 7px 11px; }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--mint);
+      box-shadow: 0 0 12px rgba(116, 224, 189, .7);
+    }
+
+    .hero { padding: 76px 0 42px; }
+
+    .eyebrow {
+      color: var(--mint);
+      font-size: 11px;
+      font-weight: 750;
+      letter-spacing: .2em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      max-width: 720px;
+      margin: 14px 0 12px;
+      font-size: clamp(36px, 6vw, 64px);
+      line-height: 1.04;
+      letter-spacing: -.055em;
+    }
+
+    h1 span { color: var(--mint); }
+
+    .intro {
+      max-width: 590px;
+      margin: 0;
+      color: var(--muted);
+      font-size: 16px;
+    }
+
+    .section-title {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      margin: 0 0 18px;
+    }
+
+    .section-title h2 { margin: 0; font-size: 14px; letter-spacing: .08em; }
+    .section-title p { margin: 0; color: var(--muted); font-size: 12px; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .card, .streams {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: linear-gradient(145deg, rgba(24, 39, 43, .95), var(--panel));
+      box-shadow: 0 18px 50px rgba(0, 0, 0, .14);
+    }
+
+    .card { min-height: 220px; padding: 22px; }
+    .card-head { align-items: flex-start; }
+
+    .kind {
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .15em;
+      text-transform: uppercase;
+    }
+
+    .state { padding: 5px 9px; white-space: nowrap; }
+    .state.ready { color: var(--mint); border-color: rgba(116, 224, 189, .22); }
+    .state.optional { color: var(--amber); border-color: rgba(243, 196, 119, .22); }
+    .state.later { color: var(--muted); }
+    .state.checking { color: var(--blue); border-color: rgba(132, 185, 255, .22); }
+    .state.stopped { color: var(--amber); border-color: rgba(243, 196, 119, .22); }
+
+    .card h3 { margin: 17px 0 5px; font-size: 21px; letter-spacing: -.03em; }
+    .card p { min-height: 46px; margin: 0; color: var(--muted); font-size: 13px; }
+
+    .open {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 20px;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .open span { color: var(--mint); transition: transform .18s ease; }
+    .open:hover span { transform: translateX(3px); }
+    .open:focus-visible { outline: 2px solid var(--mint); outline-offset: 4px; }
+    .disabled { color: #64746f; cursor: not-allowed; }
+    .disabled span { color: #64746f; }
+
+    .service-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 15px;
+    }
+
+    .control-button {
+      min-height: 36px;
+      padding: 7px 13px;
+      border: 1px solid rgba(116, 224, 189, .28);
+      border-radius: 10px;
+      color: var(--mint);
+      background: rgba(116, 224, 189, .08);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .control-button.stop {
+      border-color: var(--line);
+      color: var(--text);
+      background: rgba(255, 255, 255, .035);
+    }
+
+    .control-button:disabled {
+      color: #64746f;
+      cursor: not-allowed;
+      opacity: .7;
+    }
+
+    .control-button:focus-visible {
+      outline: 2px solid var(--mint);
+      outline-offset: 3px;
+    }
+
+    .control-note {
+      min-height: 0 !important;
+      margin-top: 9px !important;
+      font-size: 11px !important;
+    }
+
+    .streams { margin-top: 14px; padding: 19px 22px; }
+    .streams-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 11px; }
+    .streams h2 { margin: 0; font-size: 12px; letter-spacing: .1em; }
+    .endpoint { gap: 16px; padding: 9px 0; border-top: 1px solid var(--line); }
+    .endpoint span { color: var(--muted); font-size: 12px; }
+    code {
+      color: #c9ddd5;
+      font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .note {
+      margin: 16px 2px 0;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .footer {
+      gap: 12px;
+      margin-top: 48px;
+      padding-top: 17px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .footer strong { color: var(--amber); font-weight: 650; }
+
+    @media (max-width: 680px) {
+      .shell { width: min(100% - 28px, 520px); padding-top: 22px; }
+      .topbar { align-items: flex-start; flex-direction: column; gap: 16px; }
+      .brand { width: 100%; }
+      .local-pill { white-space: nowrap; }
+      .hero { padding: 58px 0 32px; }
+      .grid { grid-template-columns: minmax(0, 1fr); }
+      .card { min-height: 198px; }
+      .card-head { flex-wrap: wrap; gap: 8px; }
+      .state { white-space: normal; }
+      .streams-head { align-items: flex-start; flex-direction: column; }
+      .endpoint { align-items: flex-start; flex-direction: column; gap: 3px; }
+      .footer { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="mark" aria-hidden="true">RT</div>
+        <div>
+          <div class="brand-name">CAMERA LAB</div>
+          <div class="brand-sub">OSS STREAM CONSOLE</div>
+        </div>
+      </div>
+      <div class="local-pill"><span class="dot" aria-hidden="true"></span>HOME LAN · IP-BOUND</div>
+    </header>
+
+    <section class="hero" aria-labelledby="page-title">
+      <div class="eyebrow">One camera · multiple tools</div>
+      <h1 id="page-title">Your camera,<br><span>one clear workspace.</span></h1>
+      <p class="intro">RTSP OSSの実験環境へ。各サービスの到達状態を確認し、稼働中の画面へ移動できます。</p>
+    </section>
+
+    <section aria-labelledby="apps-title">
+      <div class="section-title">
+        <h2 id="apps-title">WORKSPACES</h2>
+        <p>プロセス状態とHTTP到達性を自動確認</p>
+      </div>
+      <div class="grid">
+        <article class="card">
+          <div class="card-head">
+            <span class="kind">TIMELAPSE</span>
+            <span class="state checking" id="chronosnap-status" aria-live="polite">CHECKING</span>
+          </div>
+          <h3>ChronoSnap</h3>
+          <p>撮影ジョブ、プレビュー、タイムラプス生成。</p>
+          <a class="open disabled" id="chronosnap-link" aria-disabled="true" target="_blank" rel="noopener noreferrer">Checking availability <span aria-hidden="true">↗</span></a>
+          <div class="service-controls" aria-label="ChronoSnap service controls">
+            <button class="control-button" id="chronosnap-start" type="button" disabled>起動</button>
+            <button class="control-button stop" id="chronosnap-stop" type="button" disabled>停止</button>
+          </div>
+          <p class="control-note" id="chronosnap-control-note" aria-live="polite">制御サービス確認中…</p>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <span class="kind">MOTION &amp; QUALITY</span>
+            <span class="state checking" id="nightlight-status" aria-live="polite">CHECKING</span>
+          </div>
+          <h3>nightlight</h3>
+          <p>体動・可視性・呼吸様運動の観察。</p>
+          <a class="open disabled" id="nightlight-link" aria-disabled="true" target="_blank" rel="noopener noreferrer">Checking availability <span aria-hidden="true">↗</span></a>
+          <div class="service-controls" aria-label="nightlight service controls">
+            <button class="control-button" id="nightlight-start" type="button" disabled>起動</button>
+            <button class="control-button stop" id="nightlight-stop" type="button" disabled>停止</button>
+          </div>
+          <p class="control-note" id="nightlight-control-note" aria-live="polite">制御サービス確認中…</p>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <span class="kind">MOTION MAGNIFICATION</span>
+            <span class="state checking" id="breath-vis-status" aria-live="polite">CHECKING</span>
+          </div>
+          <h3>breath-vis</h3>
+          <p>Main / Subを選んで微小運動を可視化。3K Mainは処理負荷が高くなる場合があります。</p>
+          <a class="open disabled" id="breath-vis-link" aria-disabled="true" target="_blank" rel="noopener noreferrer">Checking availability <span aria-hidden="true">↗</span></a>
+          <div class="service-controls" aria-label="breath-vis service controls">
+            <button class="control-button" id="breath-vis-start" type="button" disabled>起動</button>
+            <button class="control-button stop" id="breath-vis-stop" type="button" disabled>停止</button>
+          </div>
+          <p class="control-note" id="breath-vis-control-note" aria-live="polite">制御サービス確認中…</p>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <span class="kind">LIVE CAMERA</span>
+            <span class="state checking" id="camera-viewer-status" aria-live="polite">CHECKING</span>
+          </div>
+          <h3>Camera Viewer</h3>
+          <p>go2rtc経由のライブ映像、PTZ、プリセット。カメラ制御は別経路です。</p>
+          <a class="open disabled" id="camera-viewer-link" aria-disabled="true" target="_blank" rel="noopener noreferrer">Checking availability <span aria-hidden="true">↗</span></a>
+          <div class="service-controls" aria-label="Camera Viewer service controls">
+            <button class="control-button" id="camera-viewer-start" type="button" disabled>起動</button>
+            <button class="control-button stop" id="camera-viewer-stop" type="button" disabled>停止</button>
+          </div>
+          <p class="control-note" id="camera-viewer-control-note" aria-live="polite">制御サービス確認中…</p>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <span class="kind">FUTURE CANDIDATE</span>
+            <span class="state later">NOT INSTALLED</span>
+          </div>
+          <h3>Motion</h3>
+          <p>今後の評価候補。現在はこの環境に追加していません。</p>
+          <span class="open disabled" aria-disabled="true">Not available <span aria-hidden="true">—</span></span>
+        </article>
+      </div>
+    </section>
+
+    <section class="streams" aria-labelledby="streams-title">
+      <div class="streams-head">
+        <h2 id="streams-title">GO2RTC · HOST-LOCAL RTSP ENDPOINTS</h2>
+        <span class="state checking" id="go2rtc-status" aria-live="polite">CHECKING</span>
+      </div>
+      <div class="endpoint"><span>Main · H.264 · 3K</span><code>rtsp://127.0.0.1:8554/tapo_main</code></div>
+      <div class="endpoint"><span>Sub · H.264 · 360p</span><code>rtsp://127.0.0.1:8554/tapo_sub</code></div>
+    </section>
+
+    <p class="note">RTSP endpointはホスト内専用です。起動/停止APIは家庭内LANの無認証操作です。ChronoSnap停止中は撮影スケジュールも一時停止します。nightlightの新規起動時、デバッグ画像はRAM上に一時保存され、停止時に消去されます。WANへ公開しないでください。</p>
+    <footer class="footer">
+      <span>RTSP OSS LAB · TRUSTED HOME LAN</span>
+      <strong>医療機器・無呼吸アラームではありません。</strong>
+    </footer>
+  </main>
+  <script>
+    const servicePorts = {
+      chronosnap: 18088,
+      nightlight: 8848,
+      "breath-vis": 8092,
+      "camera-viewer": 18089
+    };
+    const controlUrl = `http://${location.hostname}:8093/api/services`;
+    const pending = new Set();
+    const statusLabels = {
+      running: ["RUNNING", "ready"],
+      starting: ["STARTING", "checking"],
+      partial: ["PARTIAL", "optional"],
+      stopped: ["STOPPED", "stopped"],
+      external: ["RUNNING · EXTERNAL", "optional"],
+      unconfigured: ["NOT CONFIGURED", "later"],
+      unknown: ["STATUS UNKNOWN", "later"]
+    };
+
+    function setLink(service, available) {
+      const link = document.getElementById(`${service}-link`);
+      if (available) {
+        link.href = `http://${location.hostname}:${servicePorts[service]}/`;
+        link.classList.remove("disabled");
+        link.removeAttribute("aria-disabled");
+        link.innerHTML = `Open workspace <span aria-hidden="true">↗</span>`;
+      } else {
+        link.removeAttribute("href");
+        link.classList.add("disabled");
+        link.setAttribute("aria-disabled", "true");
+        link.innerHTML = `Unavailable <span aria-hidden="true">—</span>`;
+      }
+    }
+
+    function controlMessage(service, result) {
+      if (result.error) return result.error;
+      if (result.state === "running") {
+        if (service === "breath-vis") return "稼働中。画面内のタブでMain / Subを選べます。";
+        if (service === "chronosnap") return "稼働中。停止すると撮影スケジュールも一時停止します。";
+        if (service === "camera-viewer") return "ビューア稼働中。停止しても go2rtc は継続します。";
+        if (result.isolation === "unverified" || result.debug_frames !== "temporary") {
+          return "既存プロセスをそのまま表示中です。専用venv/一時デバッグ画像を確認できません。再起動時は専用venvとRAM一時保存を使います。";
+        }
+        return "稼働中。デバッグ画像はRAM上に一時保存されます。";
+      }
+      if (result.state === "starting") return "起動処理中です。サービスの準備を確認しています。";
+      if (result.state === "partial") {
+        if (service === "nightlight" && result.isolation === "unverified") {
+          return "一部のみ稼働。既存プロセスの専用venv起動を確認できません。";
+        }
+        const parts = result.components || {};
+        return `一部のみ稼働: tracker ${parts.tracker ? "ON" : "OFF"} · Web UI ${parts.web ? "ON" : "OFF"}`;
+      }
+      if (result.state === "stopped") {
+        if (service === "nightlight") return "停止中。起動時は既存のローカル設定を使い、入力URLは変更しません。";
+        return "停止中です。";
+      }
+      if (result.state === "external") return "別の方法で起動中です。この画面からは操作できません。";
+      if (result.state === "unconfigured") return "ローカル設定または専用環境が未準備です。";
+      return "サービス状態を判定できません。";
+    }
+
+    function renderService(service, result) {
+      const status = document.getElementById(`${service}-status`);
+      const note = document.getElementById(`${service}-control-note`);
+      const [label, style] = statusLabels[result.state] || statusLabels.unknown;
+      status.textContent = label;
+      status.className = `state ${style}`;
+      setLink(service, result.health === "ok");
+      document.getElementById(`${service}-start`).disabled = pending.has(service) || !result.can_start;
+      document.getElementById(`${service}-stop`).disabled = pending.has(service) || !result.can_stop;
+      note.textContent = controlMessage(service, result);
+    }
+
+    async function probeService(service) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 2500);
+      try {
+        await fetch(`http://${location.hostname}:${servicePorts[service]}${service === "camera-viewer" ? "/healthz" : "/"}`, {
+          cache: "no-store",
+          mode: "no-cors",
+          signal: controller.signal
+        });
+        setLink(service, true);
+        const status = document.getElementById(`${service}-status`);
+        status.textContent = "HTTP REACHABLE · CONTROL OFFLINE";
+        status.className = "state optional";
+      } catch {
+        setLink(service, false);
+        const status = document.getElementById(`${service}-status`);
+        status.textContent = "CONTROL OFFLINE";
+        status.className = "state later";
+      } finally {
+        clearTimeout(timeout);
+      }
+      document.getElementById(`${service}-start`).disabled = true;
+      document.getElementById(`${service}-stop`).disabled = true;
+      document.getElementById(`${service}-control-note`).textContent = "制御状態を確認できません。";
+    }
+
+    async function refreshServiceStatuses() {
+      try {
+        const response = await fetch(`${controlUrl}/status`, { cache: "no-store" });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+        for (const [service, result] of Object.entries(payload.services || {})) {
+          renderService(service, result);
+        }
+      } catch {
+        await Promise.all(Object.keys(servicePorts).map(probeService));
+      }
+    }
+
+    async function checkGo2rtc() {
+      const status = document.getElementById("go2rtc-status");
+      try {
+        const response = await fetch("/cgi-bin/go2rtc-status.sh", { cache: "no-store" });
+        if (!response.ok) throw new Error("Status endpoint unavailable");
+        const result = await response.json();
+        const listening = result.go2rtc === "listening";
+        status.textContent = listening ? "RTSP PORT OPEN" : "NOT REACHABLE";
+        status.className = `state ${listening ? "ready" : "later"}`;
+      } catch {
+        status.textContent = "STATUS UNAVAILABLE";
+        status.className = "state later";
+      }
+    }
+
+    async function controlService(service, action) {
+      if (pending.has(service)) return;
+      pending.add(service);
+      const start = document.getElementById(`${service}-start`);
+      const stop = document.getElementById(`${service}-stop`);
+      const note = document.getElementById(`${service}-control-note`);
+      start.disabled = true;
+      stop.disabled = true;
+      note.textContent = action === "start" ? "起動を要求しています…" : "停止を要求しています…";
+      let actionError = null;
+      try {
+        const response = await fetch(`${controlUrl}/${service}/${action}`, {
+          method: "POST",
+          cache: "no-store"
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+        renderService(service, result);
+      } catch (error) {
+        actionError = error;
+      } finally {
+        pending.delete(service);
+        await refreshServiceStatuses();
+        if (actionError) note.textContent = `操作に失敗しました: ${actionError.message}`;
+      }
+    }
+
+    for (const service of Object.keys(servicePorts)) {
+      document.getElementById(`${service}-start`).addEventListener("click", () => controlService(service, "start"));
+      document.getElementById(`${service}-stop`).addEventListener("click", () => controlService(service, "stop"));
+    }
+
+    refreshServiceStatuses();
+    checkGo2rtc();
+    setInterval(refreshServiceStatuses, 5000);
+    setInterval(checkGo2rtc, 15000);
+  </script>
+</body>
+</html>

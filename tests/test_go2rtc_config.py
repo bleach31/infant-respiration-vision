@@ -50,8 +50,37 @@ class Go2rtcConfigTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "hub"
             initialize_dirs(root)
-            for d in ("captures", "timelapses", "state"):
-                self.assertTrue((root / "chronosnap" / d).is_dir())
+            for path in (
+                root,
+                root / "chronosnap",
+                root / "chronosnap" / "captures",
+                root / "chronosnap" / "timelapses",
+                root / "chronosnap" / "state",
+            ):
+                self.assertTrue(path.is_dir())
+                if os.name == "posix":
+                    self.assertEqual(path.stat().st_mode & 0o777, 0o700)
+
+    @unittest.skipIf(os.name != "posix", "POSIX directory modes are required")
+    def test_existing_insecure_directory_is_preserved_and_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "hub"
+            root.mkdir(mode=0o755)
+            root.chmod(0o755)
+            with self.assertRaises(PermissionError):
+                initialize_dirs(root)
+            self.assertEqual(root.stat().st_mode & 0o777, 0o755)
+
+    @unittest.skipIf(os.name != "posix", "POSIX symlink behavior is required")
+    def test_existing_symlink_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "hub"
+            outside = Path(tmp) / "outside"
+            outside.mkdir(mode=0o700)
+            root.symlink_to(outside, target_is_directory=True)
+            with self.assertRaises(OSError):
+                initialize_dirs(root)
+            self.assertFalse((outside / "chronosnap").exists())
 
 
 if __name__ == "__main__":
