@@ -1,67 +1,75 @@
-# infant-respiration-vision
+# infant-respiration-vision — RTSP OSS 実験ハブ
 
-Tapo C236を用いた、乳児の**呼吸様運動の非接触観察・周期推定**の研究用PoC。
+**Tapo C236の映像を既存OSSで共有・評価するための実験リポジトリ。** 最初のユースケースは乳児の呼吸様運動観察、次にタイムラプス。目的に応じて新しいRTSP対応OSSを増やせるよう、カメラ接続を共通化する。
 
-> **医療機器・生命安全監視装置ではありません。** 映像上の動きは呼吸や正常な換気を保証せず、見逃し・誤検知があります。無呼吸の判定、SIDS予防、保護者の見守りの代替に利用しません。
+> **安全上の注意:** 呼吸様運動の画像解析は医療機器・無呼吸警報・SIDS防止装置ではありません。呼吸や換気の正常性を保証せず、見逃しと誤検知があります。保護者による見守りの代替にしません。
 
-## 目的と構成
+## 全体構成
 
-呼吸様運動の検知を最上位目的とする。**体表運動・姿勢・遮蔽認識**は検知や信頼性評価の手段であり、**可視化・履歴・通知**は結果を扱う機能。
-
-- [要件定義 v0.2](docs/requirements.md)
-- [設計原則: 車輪の再発明をしない](docs/design-principles.md)
-- [実機検証台帳](docs/validation.md)
-- [3DP台座の設計・採寸項目](hardware/README.md)
-
-## 再利用方針
-
-呼吸様運動の可視化には [chrisirhc/breath-vis](https://github.com/chrisirhc/breath-vis)、体動・存在状態の観察には [adnanakil/nightlight](https://github.com/adnanakil/nightlight) を候補として、既存OSSを無改造で評価する。映像取得にはFFmpeg/ffprobeとカメラ標準のRTSP/ONVIFを使い、独自の動画デコーダ・EVM実装・Web UIの複製を避ける。独自コードは機器接続・設定・検証に必要な最小限のグルーに限定する。OSSのライセンス、利用バージョン、検証結果を記録する。
-
-## Phase 0: Tapo C236のRTSP取得
-
-必要: Python 3.11以降、FFmpeg/ffprobe（PATH登録）、Tapoアプリ上の専用「カメラアカウント」。アプリのクラウドログインとは別。
-
-```powershell
-Copy-Item .env.example .env
-notepad .env
-python scripts/probe_camera.py
-python scripts/probe_camera.py --stream stream2
-python scripts/capture_sample.py --seconds 20
+```text
+Tapo C236 ── RTSP (stream1:3K / stream2:360p)
+     │
+     └── go2rtc（既存のRTSP再配信OSS）
+             ├── tapo_main  → ChronoSnap（タイムラプス、初回実験）
+             ├── tapo_sub   → nightlight（存在・体動・呼吸様運動）
+             ├── tapo_main  → breath-vis（微小運動可視化）
+             └── ...        → Motion / その他のOSS（将来）
 ```
 
-録画は明示的に実行したときだけ行い、音声は保存しない。`.env`、`data/`内の録画、乳児映像、カメラ認証情報はGitに含めない。
+**このリポジトリは独自のRTSPサーバー、タイムラプスエンジン、呼吸検出エンジン、Web UIを開発しない。** 既存OSSの設定・起動構成・比較結果・連携に必要な最小限の接着コードのみ管理する。詳細は [RTSP OSSハブ設計・試験手順](docs/rtsp-oss-hub.md) と [設計原則](docs/design-principles.md) を参照。
 
-## Phase 1: 既存OSSの検証
+## OSS構成
 
-nightlightとbreath-visは、カメラ接続の競合を避けるため同時に起動せず、順番に比較する。nightlightの隔離環境と空床基準の準備を含む手順は[実機比較手順](docs/trial-nightlight-breath-vis.md)を参照。
+| 役割 | 採用候補 | 実行環境 | 状態 |
+|---|---|---|---|
+| カメラ入力・RTSPファンアウト | [go2rtc](https://github.com/AlexxIT/go2rtc) | Docker | **構成追加済み／実機中継未確認** |
+| タイムラプス | [ChronoSnap](https://github.com/kernelkaribou/chronosnap) | Docker（opt-in profile） | **構成追加済み／撮影・動画生成未確認** |
+| 体動・存在・呼吸様運動の推定 | [nightlight](https://github.com/adnanakil/nightlight) | 独立venv | 実機評価中／ハブ経由は未確認 |
+| 微小運動の可視化 | [breath-vis](https://github.com/chrisirhc/breath-vis) | uv + 独立venv | 実機評価中／ハブ経由は未確認 |
+| 動体検知等（将来候補） | [Motion](https://github.com/Motion-Project/motion) | 未決定 | 未導入 |
 
-```powershell
-git clone https://github.com/chrisirhc/breath-vis.git vendor/breath-vis
-cd vendor/breath-vis
-uv run --locked --python 3.12 breath-vis --demo
-# http://127.0.0.1:8092 を開いてデモ確認、Ctrl+Cで終了
-cd ../..
-python scripts/generate_breath_vis_config.py
-cd vendor/breath-vis
-uv run --locked --python 3.12 breath-vis --config ../../data/breath-vis-config.yaml
-```
+OSSのソースは基本的にforkせず、上流のバージョン/ライセンスと実機評価結果を記録する。機能が足りない場合も、まず既存の設定・連携機能で解決する。
 
-実機検証後は使用した上流コミットSHAを固定・記録する。設定ファイルにRTSPの認証情報が含まれるので公開しない。両ツールは認証なしのWeb UIなので、承認済みの家庭内LANだけで使用し、WANへ公開・ポートフォワードしない。
+## 確認済みのカメラ入力
 
-## テスト
+ユーザーがUbuntu上で `python3 scripts/probe_camera.py` を実行して確認したRTSPメタデータ（2026-12-20）。
 
-```powershell
-python -m unittest discover -s tests -v
-```
+| | stream1 | stream2 |
+|---|---|---|
+| 映像 | H.264 / **2880×1620（3K）** | H.264 / **640×360** |
+| FPS（ffprobe報告値） | 30/1 | 30/1 |
+| 音声 | pcm_alaw | pcm_alaw |
+| カメラへの直接RTSP接続 | **成功** | **成功** |
 
-## 現在の状態
+これらは接続・メタデータの検証結果であり、**go2rtc経由の再配信、長時間の実効FPS、呼吸様運動推定、タイムラプス生成は未検証**。実機検証の進捗は [検証台帳](docs/validation.md) を正本として更新する。
 
-- [x] 要件定義v0.2・再利用優先の設計原則
-- [x] RTSP接続用診断・短時間サンプル取得・nightlight/breath-vis接続設定
-- [ ] 実機のRTSP、昼夜映像、画角、信頼性の検証
-- [ ] 姿勢・遮蔽に利用できる既存モデルの選定
-- [ ] 呼吸様運動・姿勢・遮蔽の統合評価
-- [ ] 通知・履歴
-- [ ] 実機寸法に基づく安全な3Dプリント台座
+## 共通のRTSP入力契約（ハブ稼働後）
 
-**このリポジトリは公開されています。家庭内の住所・IP・秘密情報・画像・映像をコミットしないでください。**
+| consumerの実行場所 | 高画質 | 軽量サブストリーム |
+|---|---|---|
+| 同じDocker Compose内 | `rtsp://go2rtc:8554/tapo_main` | `rtsp://go2rtc:8554/tapo_sub` |
+| Ubuntuホスト上（venv等） | `rtsp://127.0.0.1:8554/tapo_main` | `rtsp://127.0.0.1:8554/tapo_sub` |
+
+C236実機へのIP/ログイン情報はgo2rtcの**無追跡・ローカル設定**にのみ置く。複数consumerへ再配信するが、3K/360pは別の上流ストリームであり、接続数・負荷・再接続動作は実測する。既存OSSは当面、直接RTSPへ戻せる構成を維持する。
+
+## リポジトリ内の配置と作業方法
+
+- `infra/rtsp-hub/compose.yaml` — opt-inのgo2rtc＋ChronoSnap構成。Dockerの可用性確認と明示的な起動が必要。
+- `scripts/generate_go2rtc_config.py` — 既存 `.env` から無追跡 `data/rtsp-hub/go2rtc.yaml` を生成。認証情報を標準出力に出さず、既存設定も上書きしない。
+- `docs/rtsp-oss-hub.md` — **最初に読む**ハブ設計・導入・検証手順。
+- `docs/trial-nightlight-breath-vis.md` — Python/uvによる2OSSの実機比較。
+- `docs/oss-survey-2026-12-19.md` / `docs/evaluation-plan.md` / `docs/architecture-proposal.md` — 既存OSS調査、比較基準、研究PoCの設計。
+- `docs/requirements.md` — 乳児の呼吸様運動観察の要求（ハブの最初のユースケース）。
+- `hardware/` — C236設置・3Dプリント台座の検討。
+- `AGENTS.md` / `HANDOFF.md` — **VS Code Codex向けの作業方針と最新の引き継ぎ**。
+
+VS Code上のCodexが作業ツリーを確認し、依存環境の構築・コマンド実行・試験・記録を行う。人によるコマンド転記を前提にしない。実機映像の保存、運用設定変更、OSパッケージ導入、外部公開は慎重に管理する。
+
+## プライバシー・安全・運用
+
+- このリポジトリは**公開**。カメラIP、認証情報、`.env`、`data/`、室内写真、乳児の画像・動画、個人の観測履歴をGitに含めない。
+- 初期のハブ構成は **ホストの127.0.0.1だけ**に公開。無認証のWeb UIをLAN/WANへ直接公開しない。別端末からはSSH/VS Codeの安全なポート転送を使用。
+- go2rtcとChronoSnapは**無承認の自動起動をしない**試験構成。実機へのデプロイ・映像保存は未実施。
+- 保存期間、暗視品質、3K負荷、タイムラプスの出力、consumer同時接続、ディスク使用量、復旧性は今後の検証対象。
+
+詳細は [go2rtcを中核にしたRTSP OSS実験ハブ](docs/rtsp-oss-hub.md) を参照。
