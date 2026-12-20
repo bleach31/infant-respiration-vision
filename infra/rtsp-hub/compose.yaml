@@ -1,0 +1,41 @@
+# RTSP OSS lab. An opt-in go2rtc relay plus an optional ChronoSnap consumer.
+# All published ports bind localhost ONLY. Never publish these outside the host.
+name: infant-rtsp-lab
+services:
+  go2rtc:
+    image: alexxit/go2rtc:1.11.0-slim
+    ports:
+      - "127.0.0.1:8554:8554"
+    volumes:
+      - ../../data/rtsp-hub/go2rtc.yaml:/config/go2rtc.yaml:ro
+    restart: "no"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  chronosnap:
+    profiles: [timelapse]
+    image: ghcr.io/kernelkaribou/chronosnap:3.9.1
+    depends_on:
+      - go2rtc
+    environment:
+      PUID: "${HOST_UID:-1000}"
+      PGID: "${HOST_GID:-1000}"
+      TZ: Asia/Tokyo
+      VERSION_CHECK: "false"
+    ports:
+      - "127.0.0.1:18088:8080"
+    volumes:
+      - ../../data/rtsp-hub/chronosnap/captures:/captures
+      - ../../data/rtsp-hub/chronosnap/timelapses:/timelapses
+      - ../../data/rtsp-hub/chronosnap/state:/app/data
+    restart: "no"
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 2G
