@@ -61,3 +61,7 @@
 - controllerのstatusと、既にrunningのChronoSnap/nightlightに対する冪等Start、Origin拒否403、LANブラウザ表示を確認。停止や停止状態からの起動は、既存ChronoSnap capturesの由来/ジョブ状態が不明なため未実施。現行nightlightのruntime隔離・debug保存先も未確認で、controllerからの自動再起動はしていない。
 - UFWはinactiveで、ホストFW・ルーター設定は変更していない。WAN/ゲストネットワークからの非到達は外部確認していない。
 - 初回確認時のcaptures/timelapsesは空。12:53の確認時にはcapturesに36ファイルを確認したため、現在の保存状態は「空」ではない。ファイル内容・作成元は確認せず、こちらから作成/削除もしていない。ChronoSnapの「Test URL」プレビューとタイムラプス生成は引き続き未確認。
+
+## Camera Viewer
+
+TapoWeb を go2rtc 経由の HLS と ONVIF 制御に接続した。実機試験、照明の未検証事項、移植手順は [Camera Viewer](docs/camera-viewer.md) を参照。PTZ 試験後は元位置へ復帰済み。

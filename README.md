@@ -32,6 +32,8 @@ Tapo C236 ── RTSP (stream1:3K / stream2:360p)
 
 OSSのソースは基本的にforkせず、上流のバージョン/ライセンスと実機評価結果を記録する。機能が足りない場合も、まず既存の設定・連携機能で解決する。
 
+Camera Viewer の導入・認証・検証結果は [Camera Viewer](docs/camera-viewer.md) を参照。
+
 ## 確認済みのカメラ入力
 
 ユーザーがUbuntu上で `python3 scripts/probe_camera.py` を実行して確認したRTSPメタデータ（2026-12-20）。

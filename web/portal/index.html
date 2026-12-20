@@ -333,6 +333,16 @@
 
         <article class="card">
           <div class="card-head">
+            <span class="kind">LIVE CAMERA</span>
+            <span class="state checking" id="camera-viewer-status" aria-live="polite">CHECKING</span>
+          </div>
+          <h3>Camera Viewer</h3>
+          <p>go2rtc経由のライブ映像、PTZ、プリセット。カメラ制御は別経路です。</p>
+          <a class="open disabled" id="camera-viewer-link" aria-disabled="true" target="_blank" rel="noopener noreferrer">Checking availability <span aria-hidden="true">↗</span></a>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
             <span class="kind">FUTURE CANDIDATE</span>
             <span class="state later">NOT INSTALLED</span>
           </div>
@@ -364,6 +374,7 @@
       nightlight: 8848,
       "breath-vis": 8092
     };
+    const cameraViewerPort = 18089;
     const controlUrl = `http://${location.hostname}:8093/api/services`;
     const pending = new Set();
     const statusLabels = {
@@ -388,6 +399,38 @@
         link.classList.add("disabled");
         link.setAttribute("aria-disabled", "true");
         link.innerHTML = `Unavailable <span aria-hidden="true">—</span>`;
+      }
+    }
+
+    function setCameraViewerLink(available) {
+      const link = document.getElementById("camera-viewer-link");
+      if (available) {
+        link.href = `http://${location.hostname}:${cameraViewerPort}/`;
+        link.classList.remove("disabled");
+        link.removeAttribute("aria-disabled");
+        link.innerHTML = `Open workspace <span aria-hidden="true">↗</span>`;
+      } else {
+        link.removeAttribute("href");
+        link.classList.add("disabled");
+        link.setAttribute("aria-disabled", "true");
+        link.innerHTML = `Unavailable <span aria-hidden="true">—</span>`;
+      }
+    }
+
+    async function checkCameraViewer() {
+      const status = document.getElementById("camera-viewer-status");
+      try {
+        const response = await fetch("/cgi-bin/camera-viewer-status.sh", { cache: "no-store" });
+        if (!response.ok) throw new Error("Status endpoint unavailable");
+        const result = await response.json();
+        const listening = result.viewer === "listening";
+        status.textContent = listening ? "UI PORT OPEN" : "STOPPED";
+        status.className = `state ${listening ? "ready" : "stopped"}`;
+        setCameraViewerLink(listening);
+      } catch {
+        status.textContent = "STATUS UNKNOWN";
+        status.className = "state later";
+        setCameraViewerLink(false);
       }
     }
 
@@ -518,8 +561,10 @@
 
     refreshServiceStatuses();
     checkGo2rtc();
+    checkCameraViewer();
     setInterval(refreshServiceStatuses, 5000);
     setInterval(checkGo2rtc, 15000);
+    setInterval(checkCameraViewer, 10000);
   </script>
 </body>
 </html>
