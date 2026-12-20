@@ -43,6 +43,7 @@ CONTROL_PORT = 8093
 APP_PORT = 8092
 NIGHTLIGHT_PORT = 8848
 CHRONOSNAP_PORT = 18088
+CAMERA_VIEWER_PORT = 18089
 NIGHTLIGHT_MODULES = {"nightlight.tracker", "nightlight.web"}
 SAFE_NIGHTLIGHT_GROUP_COMMANDS = {"bash", "sh", "sleep"}
 EXPECTED_URLS = {
@@ -447,34 +448,39 @@ class BreathVisProcess:
             return self.status()
 
 
-def compose_command(action: str, docker_path: str = "docker") -> list[str]:
+def compose_command(
+    action: str, docker_path: str = "docker", service: str = "chronosnap"
+) -> list[str]:
+    profiles = {"chronosnap": "timelapse", "camera-viewer": "camera-viewer"}
+    if service not in profiles:
+        raise ValueError("Unsupported Compose service")
     prefix = [
-        docker_path,
-        "compose",
-        "--env-file",
-        str(COMPOSE_ENV),
-        "-f",
-        str(COMPOSE_FILE),
-        "--profile",
-        "timelapse",
+        docker_path, "compose", "--env-file", str(COMPOSE_ENV),
+        "-f", str(COMPOSE_FILE), "--profile", profiles[service],
     ]
     if action == "status":
-        return prefix + ["ps", "--all", "--format", "{{.State}}", "chronosnap"]
+        return prefix + ["ps", "--all", "--format", "{{.State}}", service]
     if action == "start":
-        return prefix + ["up", "-d", "chronosnap"]
+        if service == "camera-viewer":
+            return prefix + ["up", "-d", "--no-deps", "--no-build", "--pull", "never", service]
+        return prefix + ["up", "-d", service]
     if action == "stop":
-        return prefix + ["stop", "chronosnap"]
-    raise ValueError("Unsupported ChronoSnap action")
+        return prefix + ["stop", service]
+    raise ValueError("Unsupported Compose action")
 
 
-class ChronoSnapService:
-    def __init__(self, host: str):
+class ComposeWebService:
+    def __init__(self, host: str, service: str, port: int, health_path: str, label: str):
         self.host = host
+        self.service = service
+        self.port = port
+        self.health_path = health_path
+        self.label = label
         self.lock = threading.RLock()
 
     def _health(self) -> bool:
         try:
-            with urlopen(f"http://{self.host}:{CHRONOSNAP_PORT}/", timeout=1) as response:
+            with urlopen(f"http://{self.host}:{self.port}{self.health_path}", timeout=1) as response:
                 return response.status == 200
         except (URLError, TimeoutError):
             return False
@@ -483,7 +489,7 @@ class ChronoSnapService:
         docker_path = shutil.which("docker")
         if not docker_path:
             raise ControlError(503, "Docker CLI is unavailable")
-        command = compose_command(action, docker_path)
+        command = compose_command(action, docker_path, self.service)
         try:
             docker_gid = grp.getgrnam("docker").gr_gid
         except KeyError:
@@ -527,7 +533,7 @@ class ChronoSnapService:
             elif raw_state in {"running", "created", "exited", "restarting", "paused", "dead"}:
                 compose_state = raw_state
             else:
-                raise ControlError(502, "Docker Compose returned an unknown ChronoSnap state")
+                raise ControlError(502, f"Docker Compose returned an unknown {self.label} state")
 
             health = self._health()
             if compose_state == "running":
@@ -549,7 +555,7 @@ class ChronoSnapService:
             if current["state"] in {"running", "starting"}:
                 return current
             if current["state"] == "external":
-                raise ControlError(409, "ChronoSnap is running outside this Compose project")
+                raise ControlError(409, f"{self.label} is running outside this Compose project")
             self._compose("start")
             deadline = time.monotonic() + 15
             while time.monotonic() < deadline:
@@ -566,6 +572,11 @@ class ChronoSnapService:
                 return current
             self._compose("stop")
             return self.status()
+
+
+class ChronoSnapService(ComposeWebService):
+    def __init__(self, host: str):
+        super().__init__(host, "chronosnap", CHRONOSNAP_PORT, "/", "ChronoSnap")
 
 
 def _nightlight_process_info(entry: Path) -> NightlightProcessInfo | None:
@@ -964,6 +975,7 @@ class ServiceManager:
     def __init__(self, settings: ControllerSettings):
         self.breath_vis = BreathVisProcess(settings)
         self.chronosnap = ChronoSnapService(settings.host)
+        self.camera_viewer = ComposeWebService(settings.host, "camera-viewer", CAMERA_VIEWER_PORT, "/healthz", "Camera Viewer")
         self.nightlight: NightlightService | None = None
         self.nightlight_error: str | None = None
         try:
@@ -976,6 +988,8 @@ class ServiceManager:
             return self.breath_vis.status()
         if service == "chronosnap":
             return self.chronosnap.status()
+        if service == "camera-viewer":
+            return self.camera_viewer.status()
         if service == "nightlight":
             if self.nightlight is None:
                 return {
@@ -990,7 +1004,7 @@ class ServiceManager:
 
     def status(self) -> dict:
         statuses = {}
-        for service in ("chronosnap", "nightlight", "breath-vis"):
+        for service in ("chronosnap", "nightlight", "breath-vis", "camera-viewer"):
             try:
                 statuses[service] = self._service_status(service)
             except ControlError as exc:
@@ -1010,6 +1024,8 @@ class ServiceManager:
             return self.breath_vis.start() if action == "start" else self.breath_vis.stop()
         if service == "chronosnap":
             return self.chronosnap.start() if action == "start" else self.chronosnap.stop()
+        if service == "camera-viewer":
+            return self.camera_viewer.start() if action == "start" else self.camera_viewer.stop()
         if service == "nightlight":
             if self.nightlight is None:
                 raise ControlError(503, self.nightlight_error or "nightlight is not configured")

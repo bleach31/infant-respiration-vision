@@ -40,6 +40,9 @@ docker compose --env-file data/rtsp-hub/compose.env -f infra/rtsp-hub/compose.ya
 docker compose --env-file data/rtsp-hub/compose.env -f infra/rtsp-hub/compose.yaml --profile camera-viewer up -d --no-deps camera-viewer
 ```
 
+ポータルの Camera Viewer カードから起動・停止できる。操作には LAN 制御サービス（8093）が必要。
+起動時は作成済みのビューアイメージを使用し、他サービスの起動やビルドは行わない。
+
 ポータルの Camera Viewer、または `http://<LAN_BIND_IP>:18089/` を開く。
 認証情報は無追跡の `data/rtsp-hub/camera-viewer-access.env` にある。
 HTTP Basic 認証は暗号化されないため、信頼済み LAN のみで使う。

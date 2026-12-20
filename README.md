@@ -25,7 +25,7 @@ Tapo C236 ── RTSP (stream1:3K / stream2:360p)
 |---|---|---|---|
 | カメラ入力・RTSPファンアウト | [go2rtc](https://github.com/AlexxIT/go2rtc) | Docker | **実機中継確認済み（短時間）／長時間安定性は未確認** |
 | タイムラプス | [ChronoSnap](https://github.com/kernelkaribou/chronosnap) | Docker（opt-in profile） | **UI・RTSP入力確認済み／プレビュー・撮影・動画生成は未確認** |
-| OSS画面へのリンク・サービス制御 | LANポータル | BusyBox（Docker）+ 専用venvのcontroller | **HTTP port 80でLANアクセス確認済み／ChronoSnap・nightlight・breath-visの起動/停止に対応** |
+| OSS画面へのリンク・サービス制御 | LANポータル | BusyBox（Docker）+ 専用venvのcontroller | **HTTP port 80でLANアクセス確認済み／ChronoSnap・nightlight・breath-vis・Camera Viewerの起動/停止に対応** |
 | 体動・存在・呼吸様運動の推定 | [nightlight](https://github.com/adnanakil/nightlight) | 独立venv | ポータルから起動/停止可能／検出評価・ハブ経由は未確認 |
 | 微小運動の可視化 | [breath-vis](https://github.com/chrisirhc/breath-vis) | uv + 独立venv | ポータルから起動・停止可能。UIでgo2rtc Main (3K)/Sub (360p)を選択。検出品質は未確認 |
 | 動体検知等（将来候補） | [Motion](https://github.com/Motion-Project/motion) | 未決定 | 未導入 |
@@ -61,7 +61,7 @@ C236実機へのIP/ログイン情報はgo2rtcの**無追跡・ローカル設�
 - `infra/rtsp-hub/compose.yaml` — opt-inのgo2rtc＋ChronoSnap構成。Dockerの可用性確認と明示的な起動が必要。
 - `infra/rtsp-hub/compose.env.example` — LAN bind address設定の例。実際のIPはignored `data/rtsp-hub/compose.env`にだけ保存する。
 - `web/portal/index.html` — 稼働OSSへのリンク・状態と、ChronoSnap / nightlight / breath-visの起動・停止を表示するLANポータル。
-- `scripts/breath_vis_controller.py` — LAN bindの固定サービス操作API。ChronoSnapはComposeの固定profile/service、nightlightは専用venv、breath-visは固定entrypointだけを操作する。任意コマンド実行やコンテナへのDocker socket公開は行わず、controllerは手動起動でsystemd登録なし。
+- `scripts/breath_vis_controller.py` — LAN bindの固定サービス操作API。ChronoSnapとCamera ViewerはComposeの固定profile/service、nightlightは専用venv、breath-visは固定entrypointだけを操作する。任意コマンド実行やコンテナへのDocker socket公開は行わず、controllerは手動起動でsystemd登録なし。
 - `scripts/generate_go2rtc_config.py` — 既存 `.env` から無追跡 `data/rtsp-hub/go2rtc.yaml` を生成。認証情報を標準出力に出さず、既存設定も上書きしない。
 - `docs/rtsp-oss-hub.md` — **最初に読む**ハブ設計・導入・検証手順。
 - `docs/trial-nightlight-breath-vis.md` — Python/uvによる2OSSの実機比較。

@@ -339,6 +339,11 @@
           <h3>Camera Viewer</h3>
           <p>go2rtc経由のライブ映像、PTZ、プリセット。カメラ制御は別経路です。</p>
           <a class="open disabled" id="camera-viewer-link" aria-disabled="true" target="_blank" rel="noopener noreferrer">Checking availability <span aria-hidden="true">↗</span></a>
+          <div class="service-controls" aria-label="Camera Viewer service controls">
+            <button class="control-button" id="camera-viewer-start" type="button" disabled>起動</button>
+            <button class="control-button stop" id="camera-viewer-stop" type="button" disabled>停止</button>
+          </div>
+          <p class="control-note" id="camera-viewer-control-note" aria-live="polite">制御サービス確認中…</p>
         </article>
 
         <article class="card">
@@ -372,9 +377,9 @@
     const servicePorts = {
       chronosnap: 18088,
       nightlight: 8848,
-      "breath-vis": 8092
+      "breath-vis": 8092,
+      "camera-viewer": 18089
     };
-    const cameraViewerPort = 18089;
     const controlUrl = `http://${location.hostname}:8093/api/services`;
     const pending = new Set();
     const statusLabels = {
@@ -402,43 +407,12 @@
       }
     }
 
-    function setCameraViewerLink(available) {
-      const link = document.getElementById("camera-viewer-link");
-      if (available) {
-        link.href = `http://${location.hostname}:${cameraViewerPort}/`;
-        link.classList.remove("disabled");
-        link.removeAttribute("aria-disabled");
-        link.innerHTML = `Open workspace <span aria-hidden="true">↗</span>`;
-      } else {
-        link.removeAttribute("href");
-        link.classList.add("disabled");
-        link.setAttribute("aria-disabled", "true");
-        link.innerHTML = `Unavailable <span aria-hidden="true">—</span>`;
-      }
-    }
-
-    async function checkCameraViewer() {
-      const status = document.getElementById("camera-viewer-status");
-      try {
-        const response = await fetch("/cgi-bin/camera-viewer-status.sh", { cache: "no-store" });
-        if (!response.ok) throw new Error("Status endpoint unavailable");
-        const result = await response.json();
-        const listening = result.viewer === "listening";
-        status.textContent = listening ? "UI PORT OPEN" : "STOPPED";
-        status.className = `state ${listening ? "ready" : "stopped"}`;
-        setCameraViewerLink(listening);
-      } catch {
-        status.textContent = "STATUS UNKNOWN";
-        status.className = "state later";
-        setCameraViewerLink(false);
-      }
-    }
-
     function controlMessage(service, result) {
       if (result.error) return result.error;
       if (result.state === "running") {
         if (service === "breath-vis") return "稼働中。画面内のタブでMain / Subを選べます。";
         if (service === "chronosnap") return "稼働中。停止すると撮影スケジュールも一時停止します。";
+        if (service === "camera-viewer") return "ビューア稼働中。停止しても go2rtc は継続します。";
         if (result.isolation === "unverified" || result.debug_frames !== "temporary") {
           return "既存プロセスをそのまま表示中です。専用venv/一時デバッグ画像を確認できません。再起動時は専用venvとRAM一時保存を使います。";
         }
@@ -477,7 +451,7 @@
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 2500);
       try {
-        await fetch(`http://${location.hostname}:${servicePorts[service]}/`, {
+        await fetch(`http://${location.hostname}:${servicePorts[service]}${service === "camera-viewer" ? "/healthz" : "/"}`, {
           cache: "no-store",
           mode: "no-cors",
           signal: controller.signal
@@ -561,10 +535,8 @@
 
     refreshServiceStatuses();
     checkGo2rtc();
-    checkCameraViewer();
     setInterval(refreshServiceStatuses, 5000);
     setInterval(checkGo2rtc, 15000);
-    setInterval(checkCameraViewer, 10000);
   </script>
 </body>
 </html>
