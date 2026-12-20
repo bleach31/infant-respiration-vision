@@ -1,9 +1,10 @@
 # RTSP OSS lab. An opt-in go2rtc relay plus an optional ChronoSnap consumer.
-# All published ports bind localhost ONLY. Never publish these outside the host.
+# Web UIs bind only to LAN_BIND_IP; RTSP remains loopback-only. Never use 0.0.0.0.
 name: infant-rtsp-lab
 services:
   go2rtc:
-    image: alexxit/go2rtc:1.11.0-slim
+    image: alexxit/go2rtc:1.11.0-slim@sha256:ece8ebaebec1b4817ee56a0235736ad0ed748ba694454939f2f503d89ca1235a
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     ports:
       - "127.0.0.1:8554:8554"
     volumes:
@@ -13,18 +14,33 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  portal:
+    profiles: [portal]
+    image: busybox:1.36.1@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    command: ["httpd", "-f", "-p", "8080", "-h", "/www"]
+    ports:
+      - "${LAN_BIND_IP:-127.0.0.1}:80:8080"
+    volumes:
+      - ../../web/portal:/www:ro
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
   chronosnap:
     profiles: [timelapse]
-    image: ghcr.io/kernelkaribou/chronosnap:3.9.1
+    image: ghcr.io/kernelkaribou/chronosnap:3.9.1@sha256:789a39868f266135e3660c7566c79911b19f6ba94c6635783cc763a612758aa7
     depends_on:
       - go2rtc
     environment:
       PUID: "${HOST_UID:-1000}"
       PGID: "${HOST_GID:-1000}"
-      TZ: Asia/Tokyo
+      TZ: "${TZ:-Asia/Tokyo}"
       VERSION_CHECK: "false"
     ports:
-      - "127.0.0.1:18088:8080"
+      - "${LAN_BIND_IP:-127.0.0.1}:18088:8080"
     volumes:
       - ../../data/rtsp-hub/chronosnap/captures:/captures
       - ../../data/rtsp-hub/chronosnap/timelapses:/timelapses

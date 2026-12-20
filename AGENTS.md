@@ -21,7 +21,7 @@
 
 ## Current workstream
 
-- The go2rtc + ChronoSnap **optional PoC scaffold** is on main (introduced in PR #3). **No live hub or timelapse validation has been performed by this ChatGPT session.** Treat documentation, compose, and config generation as setup only.
+- The go2rtc + ChronoSnap **optional PoC scaffold** is on main (introduced in PR #3). Short live go2rtc relay tests and ChronoSnap-container RTSP input have been verified on the current workstation; the ChronoSnap UI "Test URL", image capture, and timelapse generation have not. Treat the exact results in `docs/validation.md` as workstation-specific evidence, not proof of sustained operation.
 - go2rtc offers named `tapo_main` (2880×1620) and `tapo_sub` (640×360); current direct camera RTSP probes for both streams have succeeded. go2rtc relay equivalence must be measured.
 - Use `infra/rtsp-hub/compose.yaml`, `scripts/generate_go2rtc_config.py`, and `docs/rtsp-oss-hub.md` without reimplementing their functionality. First consumer to try: ChronoSnap.
 - Continue nightlight/breath-vis as independent venv/uv tools; do not force them into Docker solely for integration.

@@ -1,7 +1,7 @@
 # Tapo C236 × nightlight / breath-vis 初回実機試験
 
 **目的:** 既存OSSを無改造で動かし、呼吸様運動の**観察・品質・不成立条件**を比較する。
-**現状:** C236のRTSP **`stream1` / `stream2` とも接続・メタデータ取得成功**。**nightlight/breath-visの実機動作・呼吸様運動認識は未確認。**
+**現状:** C236のRTSP **`stream1` / `stream2` とも接続・メタデータ取得成功**。breath-visは専用uv環境から起動し、go2rtcのMain 3KとSubの入力処理を短時間確認。**nightlight実機動作、breath-visの画面上のROI/FFT評価と呼吸様運動認識品質は未確認。**
 
 ## 取得済み実機結果（2026-12-20 JST、Ubuntu Linux PC）
 
@@ -101,10 +101,30 @@ cd vendor/breath-vis
 # まず合成デモ（ROIとRef Boxを指定）
 ../../data/uv-venv/bin/uv run --locked --python 3.12 breath-vis --demo
 # Ctrl+Cで停止後、実機映像に切り替える
-../../data/uv-venv/bin/uv run --locked --python 3.12 breath-vis --config ../../data/breath-vis-config.yaml
+../../data/uv-venv/bin/uv run --locked --python 3.12 breath-vis --config ../../data/breath-vis-go2rtc-config.yaml
 ```
 
 ブラウザ: 承認済み家庭内LANアドレスの `8092`。ROIを胸腹部に設定し、背景の静止箇所をRef Boxにする。**画面の呼吸数らしい値だけで成功と判断しない**。同じ周波数が背景にも現れる、空床でも周期が出る、圧縮アーティファクトがある等の反例を確認する。
+
+直接カメラ接続との基準比較には、元の`data/breath-vis-config.yaml`を使う。go2rtc用設定と混同したり、既存設定を上書きしたりしない。
+
+2026-12-20の初回試験では、元の認証情報入り設定を変更せず、ignored設定を分けてgo2rtc `tapo_sub`と`tapo_main`を順に試した。Subは640×360で約31fps、Mainは2880×1620で約6fps・短時間CPU約104%だった。同条件の比較ではなく、検出品質の判断にも使えない。これらの単入力設定は保持し、既存設定を上書きしない。
+
+現在はMain/Subを同時に設定した`data/breath-vis-go2rtc-dual.yaml`を使い、breath-vis標準UIのstream tabsから選択する。既存設定を上書きせずに作るには:
+
+```bash
+python3 scripts/generate_breath_vis_config.py \
+  --go2rtc-streams \
+  --output data/breath-vis-go2rtc-dual.yaml
+```
+
+`.env`の`WEB_HOST`は、無追跡`data/rtsp-hub/compose.env`の`LAN_BIND_IP`と一致させる。LANポータルの起動/停止ボタンを使う前に、専用venvのPythonでcontrollerを手動起動する:
+
+```bash
+vendor/breath-vis/.venv/bin/python scripts/breath_vis_controller.py
+```
+
+controllerは同じLANアドレスの8093だけで待受し、breath-visの固定entrypoint/configのみを起動・停止する。任意コマンド実行、Docker socket、systemd登録、自動起動はない。APIは家庭内LAN向けの無認証操作なのでWANへ公開しない。起動後にポータルからbreath-visを開き、標準UIの`Tapo C236 Main (3K)` / `Tapo C236 Sub (360p)`タブを選ぶ。初期表示はMain。今回UIで両方のタブを確認したが、呼吸様運動の検出品質は未評価。映像は表示・RAM処理のみで、撮影やファイル保存は行っていない。
 
 ## 3. 離れたPCから確認するとき
 
