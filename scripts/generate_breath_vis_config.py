@@ -1,17 +1,24 @@
 """Generate an untracked local config for upstream chrisirhc/breath-vis."""
 import argparse
+import ipaddress
 import json
 import os
 from pathlib import Path
 import sys
 
-from camera_common import CameraConfigError, camera_rtsp_url, read_env
+from camera_common import PRIVATE_NETWORKS, CameraConfigError, camera_rtsp_url, read_env
 
 
-def make_config(url: str) -> dict:
+def make_config(url: str, web_host: str) -> dict:
+    try:
+        host_ip = ipaddress.IPv4Address(web_host)
+    except ipaddress.AddressValueError as exc:
+        raise CameraConfigError("WEB_HOST はIPv4アドレスを指定してください") from exc
+    if not any(host_ip in network for network in PRIVATE_NETWORKS):
+        raise CameraConfigError("WEB_HOST はプライベートLANのIPv4アドレスのみ許可します")
     # JSON is YAML 1.2 compatible, parsed by upstream PyYAML.
     return {
-        "server": {"host": "127.0.0.1", "port": 8092,
+        "server": {"host": web_host, "port": 8092,
                    "jpeg_quality": 80, "max_output_width": 1280,
                    "idle_shutdown_seconds": 5.0, "stall_timeout_seconds": 8.0,
                    "max_clients_per_stream": 2},
@@ -37,7 +44,10 @@ def main() -> int:
     args = parser.parse_args()
     try:
         env = read_env(args.env_file)
-        config = make_config(camera_rtsp_url(env))
+        web_host = env.get("WEB_HOST", "").strip()
+        if not web_host:
+            raise CameraConfigError("WEB_HOST を承認済み家庭内LANアドレスに設定してください")
+        config = make_config(camera_rtsp_url(env), web_host)
         path = Path(args.output)
         if path.exists():
             print("既存の設定ファイルは上書きしません。", file=sys.stderr)
