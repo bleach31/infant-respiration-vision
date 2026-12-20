@@ -1,7 +1,7 @@
 # VS Code / Codex 引き継ぎ — C236実機PoC
 
 更新日: 2026-12-20 (JST)
-対象: Ubuntu OptiPlex 7010上の `~/infant-respiration-vision`
+対象: Ubuntu Linux PC上の `~/infant-respiration-vision`
 **最初の指示: この文書を読んだら、ユーザーにコマンドのコピー＆ペーストを要求せず、アクセス可能なVS Codeターミナルとファイル操作で直接作業を進めること。** ただし、認証・現物操作・権限昇格が必要な箇所は本人に確認する。
 
 ## A. 目的と優先順位
@@ -24,7 +24,7 @@ Tapo C236の映像から**乳児の呼吸に伴う体表の周期的運動を観
 
 ## C. 実機で確認した事実
 
-ユーザーがOptiPlex上で `python3 scripts/probe_camera.py` を実行済み。**両方成功**。
+ユーザーがUbuntu Linux PC上で `python3 scripts/probe_camera.py` を実行済み。**両方成功**。
 
 | | stream1 | stream2 |
 |---|---|---|
@@ -39,12 +39,12 @@ Tapo C236の映像から**乳児の呼吸に伴う体表の周期的運動を観
 
 ## D. 初回作業: 既存2OSSの起動と比較（実行を伴う）
 
-**順序を守る。** 作業場所はユーザーのOptiPlex上のリポジトリ。Codex自身がターミナルを操作する。
+**順序を守る。** 作業場所はユーザーのUbuntu Linux PC上のリポジトリ。Codex自身がターミナルを操作する。
 
 1. **安全確認**: `pwd`, `git status --short --branch`, `git remote -v`, Python/ffmpeg/uv/venvの有無とバージョン、`.env` の存在のみ確認。環境変数や認証入りのRTSP URLは絶対に表示しない。`vendor/` `data/`内の既存ファイルを削除しない。
 2. **作業ブランチ**: `git fetch origin`し、`poc/trial-nightlight-breath-vis-20261219`を安全に取得/チェックアウトする。未コミットの変更が衝突する場合は保存方法を確認する。 `docs/trial-nightlight-breath-vis.md`、`AGENTS.md`、`docs/evaluation-plan.md`（PR #1側）を読む。
-3. **nightlight**: 上流 `adnanakil/nightlight` を指定SHA `e0ba0a5e10287e9a04ec87a6fd3bf008d2d80cb3` に固定、`vendor/nightlight/.venv`に依存を閉じ込める。既存ディレクトリがあれば再cloneしない。インストーラ(`sudo ./scripts/install.sh`)やsystemd常駐は使わず、`scripts/generate_nightlight_env.py`で無追跡設定ファイルを生成する（既存の設定は上書きしない）。`CRIB_ROI` のプレビューを作り、**本人にROIが適切か視覚確認してもらう**。昼・IRの空床基準画像は寝床が本当に空と確認してから取得。これは外部APIや通知には流さない。試験としてtrackerとwebを別々に起動し、状態、時刻の鮮度、CPU、通信断のふるまいを確認。Web UIは `WEB_HOST=127.0.0.1`、必要ならVS Code/SSHのローカルポートフォワードのみ。
-4. **breath-vis**: nightlightを停止してから上流 `chrisirhc/breath-vis` を指定SHA `5847b09783d27820bd71ddd0eb5e42f67821193d` に固定。`uv`を隔離環境で使い、合成デモ（24 BPM）→C236 `stream2` → `stream1`の順に確認。ブラウザは `127.0.0.1:8092`。適切な胸腹部ROIと背景参照ROIで、波形・頻度・品質、空床の偽陽性、フレーム処理負荷を確認。
+3. **nightlight**: 上流 `adnanakil/nightlight` を指定SHA `e0ba0a5e10287e9a04ec87a6fd3bf008d2d80cb3` に固定、`vendor/nightlight/.venv`に依存を閉じ込める。既存ディレクトリがあれば再cloneしない。インストーラ(`sudo ./scripts/install.sh`)やsystemd常駐は使わず、`scripts/generate_nightlight_env.py`で無追跡設定ファイルを生成する（既存の設定は上書きしない）。`CRIB_ROI` のプレビューを作り、**本人にROIが適切か視覚確認してもらう**。昼・IRの空床基準画像は寝床が本当に空と確認してから取得。これは外部APIや通知には流さない。試験としてtrackerとwebを別々に起動し、状態、時刻の鮮度、CPU、通信断のふるまいを確認。Web UIは承認済み家庭内LANアドレスに限定し、WANへの公開・ポートフォワードを行わない。
+4. **breath-vis**: nightlightを停止してから上流 `chrisirhc/breath-vis` を指定SHA `5847b09783d27820bd71ddd0eb5e42f67821193d` に固定。`uv`を隔離環境で使い、合成デモ（24 BPM）→C236 `stream2` → `stream1`の順に確認。ブラウザは承認済み家庭内LANアドレスの `8092` を使用する。適切な胸腹部ROIと背景参照ROIで、波形・頻度・品質、空床の偽陽性、フレーム処理負荷を確認。
 5. **比較**: 同じ試験条件・同じカメラ位置で、少なくとも空床/人形/安全な通常映像/IR照明切替の反例を検証する。必要ならプライバシー保護済みの録画をローカルに保存して比較入力を固定する。ただし外部送信はしない。両OSSを同時にカメラへ接続する前に、各々の単体評価を終える。
 6. **結果を残す**: `docs/validation.md` または別の評価記録に、条件・匿名化した環境・上流SHA・実測・不可/未検証・次のギャップを記載。ログ/画像/RTSP URL/認証情報をPRに載せない。`python3 -m unittest discover -s tests -v`を実施し、実際のCI結果を確認してDraft PR #2へ追加。**PR #1/#2のマージ・運用切替・通知有効化は本人の指示があるまでしない。**
 
@@ -53,7 +53,7 @@ Tapo C236の映像から**乳児の呼吸に伴う体表の周期的運動を観
 - `nightlight`は720p程度を推奨するが、実機`stream2`は640×360。**最初はstream2**。動き検出品質が不十分ならstream1で比較。
 - `breath-vis`はEVM系微小運動可視化ツール。閲覧者がいないとアイドル停止する現行実装で、無改造では常時監視とは言えない。
 - `nightlight`は空床基準を昼とIRで取得する必要がある。寝具・設置位置が変わると基準画像が古くなる。
-- 両OSSは**認証なしWeb UI**。ポートを外部公開しない。公開リポなのでカメラ実IP、ID、PW、乳児の画像・動画などを絶対にコミットしない。
+- 両OSSは**認証なしWeb UI**。承認済み家庭内LANアドレスに限定し、WANへ公開しない。公開リポなのでカメラ実IP、ホスト実IP、ID、PW、乳児の画像・動画などを絶対にコミットしない。
 - ユーザーは**uv/venvによる依存隔離を希望**。pipのグローバルインストール、`sudo pip`、`--break-system-packages`は禁止。OSパッケージ追加・systemd登録・Docker構成新設・外部サービスへのアップロードは本人の承認が必要。
 - テスト対象は画像上の運動信号であり、医学的な呼吸/換気ではない。乳児を危険な姿勢に置いたり、呼吸を妨げたりしてテストしない。
 

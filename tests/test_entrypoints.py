@@ -19,6 +19,8 @@ class EntrypointTests(unittest.TestCase):
             "TAPO_IP=192.168.1.123\nTAPO_RTSP_USER=testuser\nTAPO_RTSP_PASSWORD=hello%4042\n",
             encoding="utf-8",
         )
+        with (self.tmp / ".env").open("a", encoding="utf-8") as env_file:
+            env_file.write("WEB_HOST=192.168.1.72\n")
 
     def run_script(self, filename, *args, env=None):
         return subprocess.run([sys.executable, str(SCRIPTS / filename), *args],
@@ -29,7 +31,7 @@ class EntrypointTests(unittest.TestCase):
         self.assertEqual(first.returncode, 0, first.stderr)
         path = self.tmp / "data" / "breath-vis-config.yaml"
         content = json.loads(path.read_text(encoding="utf-8"))
-        self.assertEqual(content["server"]["host"], "127.0.0.1")
+        self.assertEqual(content["server"]["host"], "192.168.1.72")
         self.assertIn("hello%254042", content["streams"]["c236"]["url"])
         second = self.run_script("generate_breath_vis_config.py")
         self.assertEqual(second.returncode, 2)

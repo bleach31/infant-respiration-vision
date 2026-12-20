@@ -57,10 +57,14 @@ class ConfigTests(unittest.TestCase):
         self.assertNotIn(url, output)
 
     def test_breath_vis_schema(self):
-        config = make_config(camera_rtsp_url(self.env))
-        self.assertEqual(config["server"]["host"], "127.0.0.1")
+        config = make_config(camera_rtsp_url(self.env), "192.168.1.72")
+        self.assertEqual(config["server"]["host"], "192.168.1.72")
         self.assertEqual(config["streams"]["c236"]["roi"]["w"], .5)
         self.assertEqual(config["streams"]["c236"]["filter"]["display_mode"], "phase")
+
+    def test_breath_vis_rejects_unapproved_host(self):
+        with self.assertRaises(CameraConfigError):
+            make_config(camera_rtsp_url(self.env), "8.8.8.8")
 
 
 if __name__ == "__main__":

@@ -7,11 +7,12 @@ overwritten. Linux trial first.
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import os
 from pathlib import Path
 import sys
 
-from camera_common import CameraConfigError, camera_rtsp_url, read_env
+from camera_common import PRIVATE_NETWORKS, CameraConfigError, camera_rtsp_url, read_env
 
 
 def render_config(camera_env: dict[str, str], state_dir: Path) -> str:
@@ -21,12 +22,22 @@ def render_config(camera_env: dict[str, str], state_dir: Path) -> str:
     path = str(state_dir.resolve())
     if '"' in path or "\n" in path or "\r" in path:
         raise CameraConfigError("状態保存先のパスに利用できない文字があります")
+    web_host = camera_env.get("WEB_HOST", "").strip()
+    if web_host:
+        try:
+            host_ip = ipaddress.IPv4Address(web_host)
+        except ipaddress.AddressValueError as exc:
+            raise CameraConfigError("WEB_HOST はIPv4アドレスを指定してください") from exc
+        if not any(host_ip in network for network in PRIVATE_NETWORKS):
+            raise CameraConfigError("WEB_HOST はプライベートLANのIPv4アドレスのみ許可します")
+    else:
+        raise CameraConfigError("WEB_HOST を承認済み家庭内LANアドレスに設定してください")
     return "\n".join([
         "# Generated locally. Do not publish this file (contains camera credentials).",
         "# Configure CRIB_ROI after viewing the ROI preview.",
         "RTSP_URL=" + camera_rtsp_url(camera_env, stream="stream2"),
         "CRIB_ROI=0.10,0.05,0.90,0.95",
-        "WEB_HOST=127.0.0.1",
+        "WEB_HOST=" + web_host,
         "WEB_PORT=8848",
         "RESP_ENABLED=1",
         'NIGHTLIGHT_STATE_DIR="' + path + '"',

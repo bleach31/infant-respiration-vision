@@ -15,7 +15,7 @@ Tapo C236を用いた、乳児の**呼吸様運動の非接触観察・周期推
 
 ## 再利用方針
 
-呼吸様運動の可視化は既存OSS [chrisirhc/breath-vis](https://github.com/chrisirhc/breath-vis)を最初に評価する。映像取得にはFFmpeg/ffprobeとカメラ標準のRTSP/ONVIFを使い、独自の動画デコーダ・EVM実装・Web UIの複製を避ける。独自コードは機器接続・設定・検証に必要な最小限のグルーに限定する。OSSのライセンス、利用バージョン、検証結果を記録する。
+呼吸様運動の可視化には [chrisirhc/breath-vis](https://github.com/chrisirhc/breath-vis)、体動・存在状態の観察には [adnanakil/nightlight](https://github.com/adnanakil/nightlight) を候補として、既存OSSを無改造で評価する。映像取得にはFFmpeg/ffprobeとカメラ標準のRTSP/ONVIFを使い、独自の動画デコーダ・EVM実装・Web UIの複製を避ける。独自コードは機器接続・設定・検証に必要な最小限のグルーに限定する。OSSのライセンス、利用バージョン、検証結果を記録する。
 
 ## Phase 0: Tapo C236のRTSP取得
 
@@ -33,6 +33,8 @@ python scripts/capture_sample.py --seconds 20
 
 ## Phase 1: 既存OSSの検証
 
+nightlightとbreath-visは、カメラ接続の競合を避けるため同時に起動せず、順番に比較する。nightlightの隔離環境と空床基準の準備を含む手順は[実機比較手順](docs/trial-nightlight-breath-vis.md)を参照。
+
 ```powershell
 git clone https://github.com/chrisirhc/breath-vis.git vendor/breath-vis
 cd vendor/breath-vis
@@ -44,7 +46,7 @@ cd vendor/breath-vis
 uv run --locked --python 3.12 breath-vis --config ../../data/breath-vis-config.yaml
 ```
 
-実機検証後は使用した上流コミットSHAを固定・記録する。設定ファイルにRTSPの認証情報が含まれるので公開しない。元ツールは認証なしのWeb UIなのでLAN外に公開しない。
+実機検証後は使用した上流コミットSHAを固定・記録する。設定ファイルにRTSPの認証情報が含まれるので公開しない。両ツールは認証なしのWeb UIなので、承認済みの家庭内LANだけで使用し、WANへ公開・ポートフォワードしない。
 
 ## テスト
 
@@ -55,7 +57,7 @@ python -m unittest discover -s tests -v
 ## 現在の状態
 
 - [x] 要件定義v0.2・再利用優先の設計原則
-- [x] RTSP接続用診断・短時間サンプル取得・breath-vis接続設定
+- [x] RTSP接続用診断・短時間サンプル取得・nightlight/breath-vis接続設定
 - [ ] 実機のRTSP、昼夜映像、画角、信頼性の検証
 - [ ] 姿勢・遮蔽に利用できる既存モデルの選定
 - [ ] 呼吸様運動・姿勢・遮蔽の統合評価
