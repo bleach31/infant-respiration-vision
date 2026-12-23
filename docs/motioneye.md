@@ -21,7 +21,7 @@ docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-
 ## 撮影・動画の作り方
 1. ポータルからmotionEyeを起動し、画面を開いてadminでログイン。
 2. 設定で「Sleep timelapse」を有効にして適用。プリセットはgo2rtcのtapo_sub、Still ImagesのInterval Snapshots＝5秒。ユーザーが有効化するまで録画しない。音声は記録しない。
-3. 終わったらカメラを無効にして適用。写真一覧の対象の日付からタイムラプスを選択。全コマを使う場合は抽出間隔を1秒にし、再生FPS（例24）を選び、MP4を保存する。撮影間隔と再生FPSは別。日付またぎは写真のグループ別。ユーザーの撮影結果で実効間隔を確認する。
+3. 撮影だけ止めるには、カメラ自体は有効のままStill ImagesのCapture ModeをManualにして適用。カメラ枠の写真一覧で対象の日付からタイムラプスを選択。全コマを使う場合は抽出間隔を1秒にし、再生FPS（例24）を選び、MP4を保存する。撮影間隔と再生FPSは別。日付またぎは写真のグループ別。保存後に必要ならカメラを無効にして適用。次回はCapture ModeをInterval Snapshotsに戻す。ユーザーの撮影結果で実効間隔を確認する。
 4. ポータル「停止」はこのコンテナだけを止める。写真・設定は残る。`data/rtsp-hub/motioneye/media` の容量は所有者が管理する。撮影が続く前に空き・保存期間を確認する。
 
 ### 一晩分を全コマ残したいとき
