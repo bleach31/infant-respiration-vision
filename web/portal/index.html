@@ -303,6 +303,21 @@
 
         <article class="card">
           <div class="card-head">
+            <span class="kind">TIMELAPSE</span>
+            <span class="state checking" id="motioneye-status" aria-live="polite">CHECKING</span>
+          </div>
+          <h3>motionEye</h3>
+          <p>寝相を5秒おきに撮影し、写真一覧からMP4に。初期状態はカメラ無効。</p>
+          <a class="open disabled" id="motioneye-link" aria-disabled="true" target="_blank" rel="noopener noreferrer">Checking availability <span aria-hidden="true">↗</span></a>
+          <div class="service-controls" aria-label="motionEye service controls">
+            <button class="control-button" id="motioneye-start" type="button" disabled>起動</button>
+            <button class="control-button stop" id="motioneye-stop" type="button" disabled>停止</button>
+          </div>
+          <p class="control-note" id="motioneye-control-note" aria-live="polite">制御サービス確認中…</p>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
             <span class="kind">MOTION &amp; QUALITY</span>
             <span class="state checking" id="nightlight-status" aria-live="polite">CHECKING</span>
           </div>
@@ -376,6 +391,7 @@
   <script>
     const servicePorts = {
       chronosnap: 18088,
+      motioneye: 18090,
       nightlight: 8848,
       "breath-vis": 8092,
       "camera-viewer": 18089
@@ -411,6 +427,7 @@
       if (result.error) return result.error;
       if (result.state === "running") {
         if (service === "breath-vis") return "稼働中。画面内のタブでMain / Subを選べます。";
+        if (service === "motioneye") return "管理画面が利用できます。カメラの有効化・撮影は画面内で操作します。";
         if (service === "chronosnap") return "稼働中。停止すると撮影スケジュールも一時停止します。";
         if (service === "camera-viewer") return "ビューア稼働中。停止しても go2rtc は継続します。";
         if (result.isolation === "unverified" || result.debug_frames !== "temporary") {

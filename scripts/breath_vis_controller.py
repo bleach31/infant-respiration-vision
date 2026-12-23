@@ -44,6 +44,7 @@ APP_PORT = 8092
 NIGHTLIGHT_PORT = 8848
 CHRONOSNAP_PORT = 18088
 CAMERA_VIEWER_PORT = 18089
+MOTIONEYE_PORT = 18090
 NIGHTLIGHT_MODULES = {"nightlight.tracker", "nightlight.web"}
 SAFE_NIGHTLIGHT_GROUP_COMMANDS = {"bash", "sh", "sleep"}
 EXPECTED_URLS = {
@@ -451,7 +452,7 @@ class BreathVisProcess:
 def compose_command(
     action: str, docker_path: str = "docker", service: str = "chronosnap"
 ) -> list[str]:
-    profiles = {"chronosnap": "timelapse", "camera-viewer": "camera-viewer"}
+    profiles = {"chronosnap": "timelapse", "camera-viewer": "camera-viewer", "motioneye": "motioneye"}
     if service not in profiles:
         raise ValueError("Unsupported Compose service")
     prefix = [
@@ -461,7 +462,7 @@ def compose_command(
     if action == "status":
         return prefix + ["ps", "--all", "--format", "{{.State}}", service]
     if action == "start":
-        if service == "camera-viewer":
+        if service in {"camera-viewer", "motioneye"}:
             return prefix + ["up", "-d", "--no-deps", "--no-build", "--pull", "never", service]
         return prefix + ["up", "-d", service]
     if action == "stop":
@@ -975,6 +976,7 @@ class ServiceManager:
     def __init__(self, settings: ControllerSettings):
         self.breath_vis = BreathVisProcess(settings)
         self.chronosnap = ChronoSnapService(settings.host)
+        self.motioneye = ComposeWebService(settings.host, "motioneye", MOTIONEYE_PORT, "/", "motionEye")
         self.camera_viewer = ComposeWebService(settings.host, "camera-viewer", CAMERA_VIEWER_PORT, "/healthz", "Camera Viewer")
         self.nightlight: NightlightService | None = None
         self.nightlight_error: str | None = None
@@ -986,6 +988,8 @@ class ServiceManager:
     def _service_status(self, service: str) -> dict:
         if service == "breath-vis":
             return self.breath_vis.status()
+        if service == "motioneye":
+            return self.motioneye.status()
         if service == "chronosnap":
             return self.chronosnap.status()
         if service == "camera-viewer":
@@ -1004,7 +1008,7 @@ class ServiceManager:
 
     def status(self) -> dict:
         statuses = {}
-        for service in ("chronosnap", "nightlight", "breath-vis", "camera-viewer"):
+        for service in ("chronosnap", "nightlight", "breath-vis", "camera-viewer", "motioneye"):
             try:
                 statuses[service] = self._service_status(service)
             except ControlError as exc:
@@ -1022,6 +1026,8 @@ class ServiceManager:
             raise ControlError(404, "Unknown service action")
         if service == "breath-vis":
             return self.breath_vis.start() if action == "start" else self.breath_vis.stop()
+        if service == "motioneye":
+            return self.motioneye.start() if action == "start" else self.motioneye.stop()
         if service == "chronosnap":
             return self.chronosnap.start() if action == "start" else self.chronosnap.stop()
         if service == "camera-viewer":
