@@ -23,3 +23,15 @@ docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-
 2. 設定で「Sleep timelapse」を有効にして適用。プリセットはgo2rtcのtapo_sub、Still ImagesのInterval Snapshots＝5秒。ユーザーが有効化するまで録画しない。音声は記録しない。
 3. 終わったらカメラを無効にして適用。写真一覧の対象の日付からタイムラプスを選択。全コマを使う場合は抽出間隔を1秒にし、再生FPS（例24）を選び、MP4を保存する。撮影間隔と再生FPSは別。日付またぎは写真のグループ別。ユーザーの撮影結果で実効間隔を確認する。
 4. ポータル「停止」はこのコンテナだけを止める。写真・設定は残る。`data/rtsp-hub/motioneye/media` の容量は所有者が管理する。撮影が続く前に空き・保存期間を確認する。
+
+### 一晩分を全コマ残したいとき
+5秒で8時間なら最大5,760枚。[0.44.0の写真一覧からの生成](https://github.com/motioneye-project/motioneye/blob/0.44.0/motioneye/mediafiles.py#L772-L797)は写真名を1つのシェル引数にまとめるため、日付フォルダを丸ごと選ぶとOSの引数長制限で失敗する場合がある。写真が失われたわけではない。GUIで使う分は短区間または抽出間隔を広げる。撮影を5秒に保って**全コマ**使う場合は、標準同梱FFmpegのglob入力で日別に書き出せる（下の日付は実際の撮影日に変更）。カメラを無効、サービスは起動した状態で実行する。
+
+```sh
+DAY=2026-12-23
+docker compose --env-file data/rtsp-hub/compose.env -f infra/rtsp-hub/compose.yaml --profile motioneye exec -T motioneye \
+  ffmpeg -nostdin -n -framerate 24 -pattern_type glob -i "/var/lib/motioneye/Camera1/$DAY/*.jpg" \
+  -an -c:v libx264 -pix_fmt yuv420p -movflags +faststart "/var/lib/motioneye/sleep-$DAY.mp4"
+```
+
+日付をまたげば2日分をそれぞれ実行。出力は `data/rtsp-hub/motioneye/media/sleep-日付.mp4`、JPEGはそのまま。これは利用者用の手順で、今回のデプロイ時に実行しない。
