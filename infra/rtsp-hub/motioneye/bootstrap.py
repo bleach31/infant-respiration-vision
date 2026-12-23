@@ -26,6 +26,8 @@ def initialize():
     create(CONFIG / "camera-1.conf", """# @id 1
 camera_name Sleep timelapse
 netcam_url rtsp://go2rtc:8554/tapo_sub
+width 640
+height 360
 target_dir /var/lib/motioneye/Camera1
 stream_localhost on
 stream_port 9081
