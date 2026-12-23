@@ -304,6 +304,21 @@
         <article class="card">
           <div class="card-head">
             <span class="kind">TIMELAPSE</span>
+            <span class="state checking" id="chronosnap-5s-status" aria-live="polite">CHECKING</span>
+          </div>
+          <h3>ChronoSnap 5s</h3>
+          <p>寝相の5秒タイムラプス。従来版とは別保存。</p>
+          <a class="open disabled" id="chronosnap-5s-link" aria-disabled="true" target="_blank" rel="noopener noreferrer">Checking availability <span aria-hidden="true">↗</span></a>
+          <div class="service-controls" aria-label="ChronoSnap 5s service controls">
+            <button class="control-button" id="chronosnap-5s-start" type="button" disabled>起動</button>
+            <button class="control-button stop" id="chronosnap-5s-stop" type="button" disabled>停止</button>
+          </div>
+          <p class="control-note" id="chronosnap-5s-control-note" aria-live="polite">制御サービス確認中…</p>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <span class="kind">TIMELAPSE</span>
             <span class="state checking" id="motioneye-status" aria-live="polite">CHECKING</span>
           </div>
           <h3>motionEye</h3>
@@ -392,6 +407,7 @@
     const servicePorts = {
       chronosnap: 18088,
       motioneye: 18090,
+      "chronosnap-5s": 18091,
       nightlight: 8848,
       "breath-vis": 8092,
       "camera-viewer": 18089
@@ -428,7 +444,7 @@
       if (result.state === "running") {
         if (service === "breath-vis") return "稼働中。画面内のタブでMain / Subを選べます。";
         if (service === "motioneye") return "管理画面が利用できます。カメラの有効化・撮影は画面内で操作します。";
-        if (service === "chronosnap") return "稼働中。停止すると撮影スケジュールも一時停止します。";
+        if (service === "chronosnap" || service === "chronosnap-5s") return "稼働中。停止すると撮影スケジュールも一時停止します。";
         if (service === "camera-viewer") return "ビューア稼働中。停止しても go2rtc は継続します。";
         if (result.isolation === "unverified" || result.debug_frames !== "temporary") {
           return "既存プロセスをそのまま表示中です。専用venv/一時デバッグ画像を確認できません。再起動時は専用venvとRAM一時保存を使います。";
