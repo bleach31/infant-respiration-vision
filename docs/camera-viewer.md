@@ -18,7 +18,7 @@ Frigate は検出処理や内蔵 go2rtc の構成も伴う。既存ハブへの�
 `abe425bc5e31bb0cfac9cc1ac5b1a7cb64e5bcf8`。
 変更は `infra/rtsp-hub/camera-viewer/tapoweb.patch` に集約する。
 入力の固定、画質切替、PTZ の停止保護、認証失敗後の再試行防止を追加した。
-LAN 認証と操作 API の保護は同ディレクトリの起動ラッパーで行う。
+LAN 内の操作 API の保護は同ディレクトリの起動ラッパーで行う。ビューアのログインは既定で不要。
 
 ## 導入
 
@@ -33,7 +33,6 @@ Docker Engine、Compose v2、Python 3 と Git が必要。ホストへのパッ�
 
 ```sh
 python3 scripts/generate_camera_viewer_env.py
-python3 scripts/generate_viewer_access.py
 export HOST_UID="$(id -u)" HOST_GID="$(id -g)"
 docker compose --env-file data/rtsp-hub/compose.env -f infra/rtsp-hub/compose.yaml --profile camera-viewer config --quiet
 docker compose --env-file data/rtsp-hub/compose.env -f infra/rtsp-hub/compose.yaml --profile camera-viewer build camera-viewer
@@ -44,10 +43,11 @@ docker compose --env-file data/rtsp-hub/compose.env -f infra/rtsp-hub/compose.ya
 起動時は作成済みのビューアイメージを使用し、他サービスの起動やビルドは行わない。
 
 ポータルの Camera Viewer、または `http://<LAN_BIND_IP>:18089/` を開く。
-認証情報は無追跡の `data/rtsp-hub/camera-viewer-access.env` にある。
-HTTP Basic 認証は暗号化されないため、信頼済み LAN のみで使う。
-WAN 公開、ルーターのポート転送、ゲスト LAN への公開は禁止。
-IP と認証情報を Git に登録しない。
+**Camera Viewer 自体の ID/PW 入力は不要**。既定の `VIEWER_AUTH_MODE=off` により Basic 認証を無効化する。旧 `camera-viewer-access.env` は不要だが、OptiPlexの既存ファイルは自動的に削除しない。Tapoカメラへの RTSP/ONVIF 認証情報は引き続きGit管理外の `camera-viewer.env` に保持する。
+
+映像閲覧・PTZ操作は信頼済み家庭内LANの端末から可能になる。**WAN 公開、ルーターのポート転送、ゲスト LAN への公開は禁止**。公開先は `LAN_BIND_IP` の単一アドレスに限定する。IP、認証情報、映像をGitに登録しない。
+
+Basic認証を再有効化する場合は、`data/rtsp-hub/compose.env` に `VIEWER_AUTH_MODE=basic`、Git管理外の `data/rtsp-hub/camera-viewer.env` に `VIEWER_AUTH_USER` と `VIEWER_AUTH_PASSWORD` を設定して再作成する（古いアクセス専用envファイルは読み込まない）。HTTP Basic認証は暗号化されない。
 
 ライトと昼夜モードには Tapo アプリのアカウントパスワードが別途必要。
 使用する場合は保護されたローカル `.env` に `TAPO_CLOUD_PASS` を設定し、
@@ -66,12 +66,24 @@ docker compose --env-file data/rtsp-hub/compose.env -f infra/rtsp-hub/compose.ya
 バックアップに映像や認証情報が含まれる。映像や設定を公開しない。
 ビューアは `unless-stopped` で再起動する。既存 go2rtc の起動方針は変更しない。
 
+### OptiPlexへの変更反映
+
+変更が main に取り込まれた後、既存のローカル `data/`、カメラ設定・録画を保持して次を実行する。**こちらからOptiPlexのコンテナは操作していない。**
+
+```sh
+export HOST_UID="$(id -u)" HOST_GID="$(id -g)"
+docker compose --env-file data/rtsp-hub/compose.env -f infra/rtsp-hub/compose.yaml --profile camera-viewer config --quiet
+docker compose --env-file data/rtsp-hub/compose.env -f infra/rtsp-hub/compose.yaml --profile camera-viewer up -d --no-deps --build camera-viewer
+```
+
+新しいプライベートウィンドウで `http://<LAN_BIND_IP>:18089/` を開き、ログインダイアログが出ないこと、映像とPTZ動作、LAN限定公開を確認する。
+
 ## 実機検証
 
 2026-12-20 に OptiPlex 上で確認した。
 
 - Chrome で HLS の 2880×1620 と 640×360 の再生と切替を確認。
-  LAN アドレスへの HTTP 接続、ポータルの CGI、未認証時の 401 を確認。
+  LAN アドレスへの HTTP 接続、ポータルの CGI を確認。旧構成では未認証時に401を確認済み。**ログイン不要構成はOptiPlex実機では未確認**。
   Chrome のスマートフォン相当表示でも切替と画面幅を確認。
   別の LAN 端末からの到達性は未確認。
 - 許可を得てパン、チルト、停止、プリセット移動を実施した。
@@ -89,7 +101,7 @@ docker compose --env-file data/rtsp-hub/compose.env -f infra/rtsp-hub/compose.ya
 ## テスト
 
 `python3 -m unittest discover -s tests -v` で回帰テストを実行する。
-認証と Tapo ログイン失敗時の再試行防止は、ビルド済みコンテナ内で次を実行する。
+ログイン不要動作、オプションのBasic認証と Tapo ログイン失敗時の再試行防止は、ビルド済みコンテナ内で次を実行する。
 
 ```sh
 docker compose --env-file data/rtsp-hub/compose.env -f infra/rtsp-hub/compose.yaml --profile camera-viewer exec -T camera-viewer python3 - < infra/rtsp-hub/camera-viewer/test_security.py
