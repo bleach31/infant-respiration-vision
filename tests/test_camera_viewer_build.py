@@ -2,24 +2,17 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from generate_viewer_access import create_access
 
 
 class ViewerBuildTests(unittest.TestCase):
-    def test_access_file_is_private_and_preserved(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "access.env"
-            create_access(path)
-            original = path.read_bytes()
-            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
-            with self.assertRaises(FileExistsError):
-                create_access(path)
-            self.assertEqual(path.read_bytes(), original)
+    def test_login_free_compose_does_not_require_credential_file(self):
+        compose = (ROOT / "infra/rtsp-hub/compose.yaml").read_text()
+        self.assertIn('VIEWER_AUTH_MODE: "${VIEWER_AUTH_MODE:-off}"', compose)
+        self.assertNotIn("camera-viewer-access.env", compose)
 
     def test_patch_applies_to_pinned_upstream(self):
         upstream = ROOT / "third_party/TapoWeb"
